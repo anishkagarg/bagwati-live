@@ -63,11 +63,10 @@
         <option value="left">My left shoulder</option>
       </select>
     </label>
-    <label>Size <input type="range" id="size" min="0.6" max="1.5" step="0.01" value="1"></label>
-    <div class="row">
-      <label>Up / down <input type="range" id="nudgeY" min="-0.4" max="0.4" step="0.01" value="0"></label>
-      <label>In / out <input type="range" id="nudgeX" min="-0.6" max="0.6" step="0.01" value="0"></label>
-    </div>
+    <label><span>Your shoulder width: <b id="shoulderVal">36</b> cm</span> <input type="range" id="shoulderCm" min="30" max="46" step="1" value="36"></label>
+    <label><span>Strap drop: <b id="dropVal">28</b> cm</span> <input type="range" id="dropCm" min="12" max="40" step="1" value="28"></label>
+    <label>Bag size <input type="range" id="size" min="0.8" max="1.2" step="0.01" value="1"></label>
+    <label>Move in / out <input type="range" id="nudgeX" min="-10" max="10" step="0.5" value="0"></label>
     <label>Try your own bag photo (plain light background works best)
       <input type="file" id="upload" accept="image/*">
     </label>
@@ -83,37 +82,36 @@
 import { PoseLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/vision_bundle.mjs";
 
 /* ------------------------------------------------------------------
-   BAG PROFILES: the one place that says how each style of side bag
-   sits on the body. To add a new style, add an entry here.
+   BAG PROFILES: the one place that describes each bag's real size.
+   To add a new style or a new bag, add an entry here.
 
-   All sizes are relative to the person's body, so they scale
-   automatically as the person moves closer or further away.
-     torso    = distance from mid-shoulders to mid-hips
-     shoulder = distance between the two shoulders
+   Real dimensions (cm), from the product page:
+     widthCm  : widest point of the bag
+     heightCm : height of the bag body (without the strap)
+     depthCm  : front-to-back thickness (used for the shadow)
+     dropCm   : strap drop = distance from the top of the strap on the shoulder
+                to the top of the bag body
 
-   heightToTorso : full image height (handle top to bag bottom) / torso
-   anchor        : point on the bag image that sits on the shoulder,
-                   as a fraction of image width/height (0..1)
-   offsetOut     : push the bag away from the body centre, in shoulder widths
-   offsetDown    : move the anchor down from the shoulder, in torso lengths
-   tilt          : extra rotation in degrees (positive = bottom swings outward)
+   Where the strap joins the bag in the picture (fractions of the image):
+     attachY  : height of the join, from the top of the image
+     attachX  : left and right join points, from the left of the image
+     strapW   : strap width as a fraction of the image width
+
+   Scale comes from the person's own shoulders, so their height is not needed:
+     pixels per cm = shoulder width in pixels / shoulder width in cm
    ------------------------------------------------------------------ */
 const BAG_PROFILES = {
   tote: {
-    label: "Tote (large, hangs to upper thigh)",
-    heightToTorso: 1.35,
-    anchor: { x: 0.5, y: 0.0 },
-    offsetOut: 0.12,
-    offsetDown: -0.04,
-    tilt: 4,
+    label: "Tote 31 x 36 x 12 cm (drop 28 cm)",
+    widthCm: 31, heightCm: 36, depthCm: 12, dropCm: 28,
+    attachY: 0.157, attachX: [0.36, 0.642], strapW: 0.027,
+    strapColor: "#3a1c2a",
   },
   shoulder: {
-    label: "Short shoulder bag (sits at the waist)",
-    heightToTorso: 0.8,
-    anchor: { x: 0.5, y: 0.0 },
-    offsetOut: 0.1,
-    offsetDown: -0.03,
-    tilt: 3,
+    label: "Short shoulder bag (placeholder size)",
+    widthCm: 26, heightCm: 20, depthCm: 8, dropCm: 20,
+    attachY: 0.157, attachX: [0.36, 0.642], strapW: 0.027,
+    strapColor: "#3a1c2a",
   },
 };
 
@@ -123,7 +121,6 @@ const SAMPLE_TOTE = "data:image/webp;base64,UklGRmq7AABXRUJQVlA4WAoAAAAQAAAA+gEA
 const L = { nose:0, lShoulder:11, rShoulder:12, lHip:23, rHip:24, lKnee:25, rKnee:26 };
 
 // Rough guess used only for the distance read-out:
-const SHOULDER_WIDTH_M = 0.36;   // typical adult shoulder-joint width
 const WEBCAM_HFOV_DEG = 65;      // typical laptop webcam field of view
 
 const $ = (id) => document.getElementById(id);
@@ -140,6 +137,11 @@ for (const [key, p] of Object.entries(BAG_PROFILES)) {
 }
 function setBag(src) { bagImg = new Image(); bagImg.src = src; $("bagThumb").src = src; smooth = null; }
 setBag(SAMPLE_TOTE);
+function applyProfileDefaults() { const p = BAG_PROFILES[$("style").value]; $("dropCm").value = p.dropCm; smooth = null; showVals(); }
+function showVals() { $("shoulderVal").textContent = $("shoulderCm").value; $("dropVal").textContent = $("dropCm").value; }
+$("style").onchange = applyProfileDefaults;
+for (const id of ["shoulderCm", "dropCm"]) $(id).oninput = showVals;
+applyProfileDefaults();
 $("resetBag").onclick = () => { setBag(SAMPLE_TOTE); $("style").value = "tote"; };
 $("debugBtn").onclick = () => { debug = !debug; $("debugBtn").textContent = debug ? "Hide tracking" : "Show tracking"; };
 $("upload").onchange = async (e) => {
@@ -234,56 +236,82 @@ function update(P, W, H) {
   const shoulderW = Math.hypot(ls.x - rs.x, ls.y - rs.y);
   const torso = Math.hypot(midS.x - midH.x, midS.y - midH.y);
   const profile = BAG_PROFILES[$("style").value];
+  const shoulderCm = parseFloat($("shoulderCm").value);
+  const dropCm = parseFloat($("dropCm").value);
+  const size = parseFloat($("size").value);
+
+  // ---- the ruler: pixels per real centimetre, from the person's shoulders ----
+  // If the person turns sideways their shoulders look narrower, so also use
+  // the shoulder-to-hip length (about 1.25 x shoulder width) and take the larger.
+  const pxPerCm = Math.max(shoulderW / shoulderCm, torso / (shoulderCm * 1.25));
+
+  // ---- where everything lands, in pixels ----
+  const side = $("side").value;                       // person's own side
+  const sh = side === "right" ? rs : ls;
+  const outDir = Math.sign(sh.x - midS.x) || 1;       // +1 if that shoulder is on screen right
+  // strap rests on top of the shoulder, a little toward the neck
+  const S = { x: sh.x + (midS.x - sh.x) * 0.3, y: sh.y - 1.5 * pxPerCm };
+  // bag hangs straight down (gravity), leaning slightly with the body
+  const lean = Math.atan2(midH.x - midS.x, midH.y - midS.y);
+  const rot = -lean * 0.5;
+  const down = { x: -Math.sin(rot), y: Math.cos(rot) };
+  const k = pxPerCm * profile.widthCm * size / (bagImg.naturalWidth || 1); // screen px per image px
+  const imgH = bagImg.naturalHeight || 1, imgW = bagImg.naturalWidth || 1;
+  const dropPx = dropCm * pxPerCm;
+  const nudge = parseFloat($("nudgeX").value) * pxPerCm * outDir;
+  const attach = { x: S.x + nudge, y: S.y + dropPx };  // join point of the strap, centre
+  // bag bottom = attach point + rest of picture below the join
+  const bottomY = attach.y + (imgH - profile.attachY * imgH) * k * down.y;
 
   // ---- distance guidance ----
+  const focalPx = (W / 2) / Math.tan((WEBCAM_HFOV_DEG * Math.PI / 180) / 2);
+  const distM = (1 / pxPerCm) * focalPx / 100;
   const hipsSeen = Math.min(lh.v, rh.v) > 0.5 && midH.y < H * 0.97;
   const torsoFrac = torso / H;
-  const bagBottom = midS.y + torso * profile.heightToTorso * parseFloat($("size").value);
-  const focalPx = (W / 2) / Math.tan((WEBCAM_HFOV_DEG * Math.PI / 180) / 2);
-  const distM = SHOULDER_WIDTH_M * focalPx / Math.max(shoulderW, 1);
   let hint, ok = false;
   if (Math.min(ls.v, rs.v) < 0.5) hint = "Face the camera so both shoulders show";
-  else if (!hipsSeen || torsoFrac > 0.42) hint = "Step back a little";
-  else if (bagBottom > H * 1.02) hint = "Step back so the whole bag fits";
+  else if (bottomY > H * 0.99) hint = "Step back so the whole bag fits";
+  else if (!hipsSeen) hint = "Step back a little";
   else if (torsoFrac < 0.16) hint = "Come a little closer";
   else { hint = "Perfect, hold that spot"; ok = true; }
   showHint(hint, ok);
   statsEl.innerHTML =
     `Estimated distance: <b>${distM.toFixed(1)} m</b> (rough)<br>` +
-    `Torso height: <b>${Math.round(torsoFrac * 100)}%</b> of frame<br>` +
-    `Bag bottom: <b>${Math.round(bagBottom / H * 100)}%</b> down the frame`;
+    `Scale: <b>${pxPerCm.toFixed(1)} px per cm</b><br>` +
+    `Bag bottom: <b>${Math.round(bottomY / H * 100)}%</b> down the frame`;
 
   if (Math.min(ls.v, rs.v) < 0.5) return;
 
-  // ---- bag placement ----
-  // "My right shoulder" = the person's own right shoulder (landmark 12).
-  const side = $("side").value;
-  const anchorS = side === "right" ? rs : ls;
-  const outDir = Math.sign(anchorS.x - midS.x) || 1;      // +1 if this shoulder is on screen right
-  const size = parseFloat($("size").value);
-  const bagH = torso * profile.heightToTorso * size;
-  const bagW = bagImg.naturalWidth ? bagH * bagImg.naturalWidth / bagImg.naturalHeight : bagH * 0.7;
-  const shoulderAngle = Math.atan2(ls.y - rs.y, ls.x - rs.x);
-  const roll = shoulderAngle > Math.PI / 2 ? shoulderAngle - Math.PI : shoulderAngle < -Math.PI / 2 ? shoulderAngle + Math.PI : shoulderAngle;
-  const target = {
-    x: anchorS.x + outDir * shoulderW * (profile.offsetOut + parseFloat($("nudgeX").value)),
-    y: anchorS.y + torso * (profile.offsetDown + parseFloat($("nudgeY").value)),
-    w: bagW, h: bagH,
-    rot: roll * 0.6 - outDir * (profile.tilt * Math.PI / 180),
-    ax: profile.anchor.x, ay: profile.anchor.y,
-  };
-  // smooth to remove jitter
+  const target = { Sx: S.x, Sy: S.y, ax: attach.x, ay: attach.y, rot, k, outDir };
   if (!smooth) smooth = target;
-  else { const k = 0.35; for (const key of ["x","y","w","h","rot"]) smooth[key] += (target[key] - smooth[key]) * k; smooth.ax = target.ax; smooth.ay = target.ay; }
+  else { const f = 0.35; for (const key of ["Sx","Sy","ax","ay","rot","k"]) smooth[key] += (target[key] - smooth[key]) * f; smooth.outDir = outDir; }
 }
 
 function drawBag() {
   if (!bagImg.complete || !bagImg.naturalWidth) return;
-  const s = smooth;
+  const s = smooth, p = BAG_PROFILES[$("style").value];
+  const w = bagImg.naturalWidth, h = bagImg.naturalHeight;
+  const strapPx = Math.max(3, p.strapW * w * s.k);
+  const joinY0 = p.attachY * h;                        // join height inside the picture
   ctx.save();
-  ctx.translate(s.x, s.y); ctx.rotate(s.rot);
-  ctx.shadowColor = "rgba(0,0,0,.35)"; ctx.shadowBlur = 18; ctx.shadowOffsetY = 6;
-  ctx.drawImage(bagImg, -s.w * s.ax, -s.h * s.ay, s.w, s.h);
+  // 1) the strap: two straps run from the bag up over the shoulder
+  ctx.lineCap = "round"; ctx.lineJoin = "round";
+  ctx.strokeStyle = p.strapColor; ctx.lineWidth = strapPx;
+  ctx.shadowColor = "rgba(0,0,0,.3)"; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
+  ctx.translate(s.ax, s.ay); ctx.rotate(s.rot);
+  const jy = 0;                                         // local origin = centre of the join
+  const dx = s.Sx - s.ax, dy = s.Sy - s.ay, c = Math.cos(-s.rot), sn = Math.sin(-s.rot);
+  const lSx = dx * c - dy * sn, lSy = dx * sn + dy * c;   // shoulder point in the bag's own frame
+  for (const fx of p.attachX) {
+    const lx = (fx - 0.5) * w * s.k;
+    ctx.beginPath(); ctx.moveTo(lx, jy + 2);
+    ctx.lineTo(lSx + lx * 0.15, lSy); ctx.stroke();
+  }
+  // 2) the bag body, from the join down
+  ctx.shadowColor = "rgba(0,0,0,.38)"; ctx.shadowBlur = 20; ctx.shadowOffsetY = 8;
+  const topCut = Math.max(0, joinY0 - 6);               // keep a few px of strap stubs
+  ctx.drawImage(bagImg, 0, topCut, w, h - topCut,
+                -w * s.k / 2, (topCut - joinY0) * s.k, w * s.k, (h - topCut) * s.k);
   ctx.restore();
 }
 
