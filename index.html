@@ -129,13 +129,13 @@ const BAG_PROFILES = {
   tote: {
     label: "Tote 31 x 36 x 12 cm (drop 28 cm)",
     widthCm: 31, heightCm: 36, depthCm: 12, dropCm: 28,
-    attachY: 0.157, attachX: [0.36, 0.642], strapCm: 1.6, topDepth: 0.5,
+    attachY: 0.157, attachX: [0.36, 0.642], strapCm: 2.4, topDepth: 0.5,
     strapColor: 0x3a1c2a,
   },
   shoulder: {
     label: "Short shoulder bag (placeholder size)",
     widthCm: 26, heightCm: 20, depthCm: 8, dropCm: 20,
-    attachY: 0.157, attachX: [0.36, 0.642], strapCm: 1.4, topDepth: 0.6,
+    attachY: 0.157, attachX: [0.36, 0.642], strapCm: 2.0, topDepth: 0.6,
     strapColor: 0x3a1c2a,
   },
 };
@@ -164,8 +164,10 @@ let camera = new THREE.OrthographicCamera(0, 1280, 0, -960, -2000, 2000);
 scene.add(new THREE.AmbientLight(0xffffff, 1.35));
 const keyLight = new THREE.DirectionalLight(0xffffff, 1.1); keyLight.position.set(-300, 400, 600); scene.add(keyLight);
 const rimLight = new THREE.DirectionalLight(0xffeedd, 0.5); rimLight.position.set(500, 100, -200); scene.add(rimLight);
-const bagGroup = new THREE.Group(); scene.add(bagGroup);
-const strapMat = new THREE.MeshStandardMaterial({ color: 0x3a1c2a, roughness: 0.55, metalness: 0.05 });
+const pivot = new THREE.Group(); scene.add(pivot);      // hangs from the shoulder, swings like a pendulum
+const bagGroup = new THREE.Group(); pivot.add(bagGroup); // the bag itself, turned by "Bag angle"
+const ambient = scene.children.find((c) => c.isAmbientLight);
+const strapMat = new THREE.MeshStandardMaterial({ color: 0x3a1c2a, roughness: 0.6, metalness: 0.03 });
 
 // ---------- UI setup ----------
 for (const [k, p] of Object.entries(BAG_PROFILES)) {
@@ -302,6 +304,7 @@ function buildBag() {
   bagGroup.clear();
   bagMesh = new THREE.Group(); bagMesh.add(front, back, base);
   bagGroup.add(bagMesh);
+  bagMesh.scale.set(1.03, 0.97, 1);   // soft sag: slightly wider and lower than the stiff photo
   bagMesh.userData.cmPerPx = cmPerPx;
 }
 
@@ -334,7 +337,7 @@ $("startBtn").onclick = async () => {
   }
 };
 
-let lastTime = -1;
+let lastTime = -1, lastPoseAt = 0;
 const armLayer = document.createElement("canvas"), armAlpha = document.createElement("canvas"), armCap = document.createElement("canvas");
 
 function loop() {
@@ -356,12 +359,21 @@ function loop() {
       const world = res.worldLandmarks && res.worldLandmarks[0];
       track(P, world, W, H);
       lastPose = { P, mask, maskW };
-    } else { lastPose = null; smooth = null; showHint("Step into the frame", false); debugEl.textContent = "No person found."; }
+      lastPoseAt = performance.now();
+    } else if (performance.now() - lastPoseAt > 900) {
+      // tracking has been gone for a while: stop drawing. A short drop just keeps the last pose.
+      lastPose = null; smooth = null; physics.reset = true;
+      showHint("Step into the frame", false); debugEl.textContent = "No person found.";
+    }
   }
   if (lastPose && smooth && smooth.show) {
+    const now = performance.now();
+    estimateLight(W, H, now);
+    stepPhysics(smooth, Math.min(0.05, (now - physics.t) / 1000 || 0.033)); physics.t = now;
     placeBag(smooth);
     renderer.render(scene, camera);
-    ctx.save(); ctx.shadowColor = "rgba(0,0,0,.35)"; ctx.shadowBlur = 18; ctx.shadowOffsetY = 8;
+    drawContactShadow(smooth);
+    ctx.save(); ctx.shadowColor = "rgba(0,0,0,.30)"; ctx.shadowBlur = 14; ctx.shadowOffsetY = 6;
     ctx.drawImage(renderer.domElement, 0, 0, W, H); ctx.restore();
     if ($("armOn").checked) drawArm(lastPose, smooth, W, H);
   }
@@ -408,10 +420,12 @@ function track(P, world, W, H) {
   const side = $("side").value;
   const sh = side === "right" ? rs : ls;
   const outDir = Math.sign(sh.x - midS.x) || 1;
-  const S = { x: sh.x + (midS.x - sh.x) * 0.3, y: sh.y - 1.5 * pxPerCm };
+  const S = { x: sh.x + (midS.x - sh.x) * 0.35, y: sh.y - 1.5 * pxPerCm };
   const lean = Math.atan2(midH.x - midS.x, midH.y - midS.y);
   const nudge = parseFloat($("nudgeX").value) * pxPerCm * outDir;
-  const attach = { x: S.x + nudge - outDir * 3 * pxPerCm, y: S.y + dropCm * pxPerCm };
+  // the bag hangs at the side, tucked under the arm: just inside the shoulder joint,
+  // so the upper arm covers its outer edge
+  const attach = { x: sh.x - outDir * 1.5 * pxPerCm + nudge, y: S.y + dropCm * pxPerCm };
   const bagBottomPx = attach.y + (profile.heightCm * size) * pxPerCm;
 
   // ---- guidance: only draw the bag when the body is in view ----
@@ -431,11 +445,13 @@ function track(P, world, W, H) {
 
   const angle = parseFloat($("angle").value);
   const target = {
-    show, Sx: S.x, Sy: S.y, ax: attach.x, ay: attach.y, pxPerCm, size,
+    show, Sx: S.x, Sy: S.y, ax: attach.x, ay: attach.y, shx: sh.x, shy: sh.y, pxPerCm, size,
     yaw: outDir * angle + yawDeg * 0.8, roll: -0.5 * tiltDeg + 0.5 * lean * 180 / Math.PI, outDir,
   };
-  if (!smooth) smooth = { ...target };
-  else { const f = 0.4; for (const k of ["Sx","Sy","ax","ay","pxPerCm","size","yaw","roll"]) smooth[k] += (target[k] - smooth[k]) * f; smooth.show = show; smooth.outDir = outDir; }
+  // smoothing: steady values (scale, angles) move slowly, positions follow a bit faster
+  const FACT = { Sx: 0.3, Sy: 0.3, ax: 0.3, ay: 0.3, shx: 0.3, shy: 0.3, pxPerCm: 0.08, size: 0.2, yaw: 0.12, roll: 0.12 };
+  if (!smooth) { smooth = { ...target }; physics.reset = true; }
+  else { for (const k in FACT) smooth[k] += (target[k] - smooth[k]) * FACT[k]; smooth.show = show; smooth.outDir = outDir; }
 
   const f1 = (v) => (v == null ? "n/a" : v.toFixed(1));
   const elbowIdx = side === "right" ? L.rElbow : L.lElbow;
@@ -455,31 +471,95 @@ Bag bottom      ${(bagBottomPx / H * 100).toFixed(0)}% down the frame
 Knees in view   ${kneesSeen ? "yes" : "no"}`;
 }
 
+// ---------- pendulum: the bag swings and lags behind when you move ----------
+const physics = { th: 0, w: 0, t: performance.now(), px: null, vx: 0, reset: true };
+function stepPhysics(s, dt) {
+  if (physics.reset || physics.px == null) { physics.px = s.Sx; physics.vx = 0; physics.th = 0; physics.w = 0; physics.reset = false; return; }
+  const pxPerM = s.pxPerCm * 100;
+  const vx = (s.Sx - physics.px) / dt;                     // px per second
+  const ax = Math.max(-30, Math.min(30, (vx - physics.vx) / dt / pxPerM)); // m per second squared
+  physics.px = s.Sx; physics.vx = vx;
+  const Lm = 0.5, g = 9.8, zeta = 0.3;                      // pendulum length, gravity, damping
+  const w0 = Math.sqrt(g / Lm);
+  for (let i = 0; i < 3; i++) {
+    const h = dt / 3;
+    const acc = -(g / Lm) * Math.sin(physics.th) - 2 * zeta * w0 * physics.w - (ax / Lm) * Math.cos(physics.th);
+    physics.w += acc * h; physics.th += physics.w * h;
+  }
+  physics.th = Math.max(-0.6, Math.min(0.6, physics.th));
+}
+
+// ---------- light that matches the camera picture ----------
+const lightCv = document.createElement("canvas"); lightCv.width = 32; lightCv.height = 24;
+const lightCtx = lightCv.getContext("2d", { willReadFrequently: true });
+const light = { r: 1, g: 1, b: 1, lum: 0.6, dir: 0, t: 0 };
+function estimateLight(W, H, now) {
+  if (now - light.t < 250) return;
+  light.t = now;
+  lightCtx.drawImage(video, 0, 0, 32, 24);
+  const d = lightCtx.getImageData(0, 0, 32, 24).data;
+  let r = 0, g = 0, b = 0, left = 0, right = 0, n = 0;
+  for (let y = 0; y < 24; y++) for (let x = 0; x < 32; x++) {
+    const i = (y * 32 + x) * 4, l = (d[i] + d[i+1] + d[i+2]) / 765;
+    r += d[i]; g += d[i+1]; b += d[i+2]; n++;
+    if (x < 16) left += l; else right += l;
+  }
+  r /= n * 255; g /= n * 255; b /= n * 255;
+  const lum = (r + g + b) / 3, m = Math.max(r, g, b, 0.01);
+  const k = 0.25;
+  light.lum += (lum - light.lum) * k;
+  light.r += (r / m - light.r) * k; light.g += (g / m - light.g) * k; light.b += (b / m - light.b) * k;
+  light.dir += (Math.max(-1, Math.min(1, (right - left) / (16 * 24 * 0.25))) - light.dir) * k;   // + = brighter on screen right
+  const tint = (v) => 0.55 + 0.45 * v;                        // keep the tint gentle
+  ambient.color.setRGB(tint(light.r), tint(light.g), tint(light.b));
+  ambient.intensity = 0.8 + Math.min(1, light.lum * 1.4) * 0.8;
+  keyLight.intensity = 0.7 + Math.min(1, light.lum * 1.4) * 0.6;
+  keyLight.position.set(light.dir * 500, 400, 600);
+}
+
+// soft shadow the bag casts on your clothes and body, pushed away from the light
+function drawContactShadow(s) {
+  const k = s.pxPerCm * s.size, cx = s.ax - light.dir * 3 * s.pxPerCm, cy = s.ay + 20 * k;
+  const rx = 17 * k, ry = 24 * k;
+  ctx.save();
+  ctx.globalCompositeOperation = "multiply";
+  ctx.translate(cx, cy); ctx.scale(1, ry / rx);
+  const g = ctx.createRadialGradient(0, 0, rx * 0.15, 0, 0, rx);
+  g.addColorStop(0, "rgba(40,30,35,0.55)"); g.addColorStop(1, "rgba(40,30,35,0)");
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, rx, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
 // ---------- put the 3D bag where the person is ----------
 function placeBag(s) {
   if (!bagMesh) return;
   const k = s.pxPerCm * s.size;
-  bagGroup.scale.set(k, k, k);
-  bagGroup.position.set(s.ax, -s.ay, 0);
-  bagGroup.rotation.set(0, 0, 0);
-  bagGroup.rotateZ(s.roll * Math.PI / 180);
-  bagGroup.rotateY(s.yaw * Math.PI / 180);
-  bagGroup.updateMatrixWorld(true);
+  // pivot = the strap point on the shoulder. The bag swings around it.
+  pivot.position.set(s.Sx, -s.Sy, 0);
+  pivot.scale.set(k, k, k);
+  const rest = s.outDir * 4 * Math.PI / 180;                // bottom pushed out a little by the hip
+  pivot.rotation.set(0, 0, s.roll * Math.PI / 180 + physics.th + rest);
+  bagGroup.position.set((s.ax - s.Sx) / k, -(s.ay - s.Sy) / k, 0);
+  bagGroup.rotation.set(0, s.yaw * Math.PI / 180, 0);
+  scene.updateMatrixWorld(true);
 
-  // straps: two flat straps from the top of the bag up to the shoulder
+  // straps: two flat straps, curving from the top of the bag up over the shoulder
   for (const m of strapMeshes) { scene.remove(m); m.geometry.dispose(); }
   strapMeshes = [];
   const p = BAG_PROFILES[$("style").value];
   const iw = bagImg.naturalWidth, cm = bagMesh.userData.cmPerPx;
-  const S = new THREE.Vector3(s.Sx, -s.Sy, 6);
+  const pc = s.pxPerCm;
   for (const fx of p.attachX) {
     const A = bagGroup.localToWorld(new THREE.Vector3((fx * iw - iw / 2) * cm, -0.3, 0));
-    const sideOff = (fx < 0.5 ? -1 : 1) * 0.7 * s.pxPerCm;
-    const end = new THREE.Vector3(S.x + sideOff, S.y, 6);
-    const mid = new THREE.Vector3((A.x + end.x) / 2 + (fx < 0.5 ? 1 : -1) * 0.5 * s.pxPerCm, (A.y + end.y) / 2, 4);
-    const curve = new THREE.CatmullRomCurve3([A, mid, end]);
-    const g = new THREE.TubeGeometry(curve, 24, Math.max(1.5, p.strapCm / 2 * s.pxPerCm), 8, false);
+    const sideOff = (fx < 0.5 ? -1 : 1) * 0.9 * pc;
+    const end = new THREE.Vector3(s.Sx + sideOff, -s.Sy, 6);
+    // the strap bows outward over the shoulder, then falls to the bag
+    const over = new THREE.Vector3(s.shx + s.outDir * 0.5 * pc + sideOff * 0.5, -(s.shy + 3 * pc), 8);
+    const mid = new THREE.Vector3(A.x + (over.x - A.x) * 0.45 + s.outDir * 1.8 * pc, A.y + (over.y - A.y) * 0.55, 6);
+    const curve = new THREE.CatmullRomCurve3([A, mid, over, end]);
+    const g = new THREE.TubeGeometry(curve, 36, Math.max(2, p.strapCm / 2 * pc), 10, false);
     const mesh = new THREE.Mesh(g, strapMat); mesh.material.color.setHex(p.strapColor);
+    mesh.scale.z = 0.4;
     scene.add(mesh); strapMeshes.push(mesh);
   }
 }
