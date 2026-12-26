@@ -33,7 +33,7 @@ h1 b{font-weight:600}
 <div id="v" role="img" aria-label="3D model of the chosen bag"></div>
 <h1><b id="nm">Cosmo Plum</b><span>Drag to rotate, right-drag to move</span></h1>
 <nav id="list" aria-label="Choose a bag"></nav>
-<section id="tex" aria-label="Texture"><canvas id="sw" width="464" height="176"></canvas><b id="tn"></b><p id="ts"></p><label id="try">Which one matches the shop?<select id="tp"></select></label></section>
+<section id="tex" aria-label="Texture"><canvas id="sw" width="464" height="176"></canvas><b id="tn"></b><p id="ts">Matched to the photos on the shop's page.</p></section>
 <div id="cubeBox"><div id="cube"></div></div>
 <div id="side"><button id="home">Home</button><button id="tl" aria-label="Turn left">◀</button><button id="tr" aria-label="Turn right">▶</button></div>
 <div id="bar">
@@ -47,13 +47,13 @@ import * as T from './three.module.js';import{OrbitControls}from'./OrbitControls
 const $=i=>document.getElementById(i);
 // one entry per bag: c = leather colour, s = smooth trim and handles, tex = croc or suede, real = built from real photos of that bag
 const BAGS=[
- {id:'plum',name:'Plum',c:[40,17,23],s:0x2c1119,tex:'croc',real:true,says:'Pattern matched to the shop photos.'},
- {id:'prairie',name:'Prairie',c:[98,104,64],s:0x4d5230,tex:'suede',says:'Shop page says vegan suede. Colour is my guess.'},
- {id:'rouge',name:'Rouge',c:[72,12,20],s:0x3a0a11,tex:'croc',says:'The shop names one of its photos of this bag "croc". Dark maroon, as you told me. Exact shade not matched yet.'},
- {id:'twilight',name:'Twilight',c:[22,22,22],s:0x111111,tex:'croc',says:'The shop names one of its photos of this bag "croc". Black, as you told me. Exact shade not matched yet.'},
- {id:'toffee',name:'Toffee',c:[124,78,47],s:0x6d3f20,tex:'grain',open:['grain','croc','suede','smooth'],says:'Shop page only says vegan leather, so pick the match. Colour is my guess.'}];
+ {id:'plum',name:'Plum',c:[40,17,23],s:0x2c1119,tex:'croc',fold:.6},
+ {id:'prairie',name:'Prairie',c:[72,62,42],s:0x473d22,tex:'suede',fold:.2,charm:[58,28,35]},
+ {id:'rouge',name:'Rouge',c:[103,65,65],s:0x542c2e,tex:'grain',fold:.2,lining:[166,128,117]},
+ {id:'twilight',name:'Twilight',c:[55,55,55],s:0x222223,tex:'grain',fold:.2},
+ {id:'toffee',name:'Toffee',c:[157,96,70],s:0x8e4e30,tex:'grain',fold:.2}];
 // cm = size of one repeat of the picture, n = depth of the relief, r = roughness, cc = clear top coat
-const TEX={croc:{name:'Croc-embossed vegan leather',short:'Croc-embossed',cm:24,n:.8,r:.62,cc:.45},grain:{name:'Grained vegan leather',short:'Grained leather',cm:18,n:1.4,r:.84,cc:.22},
+const TEX={croc:{name:'Croc-embossed vegan leather',short:'Croc-embossed',cm:24,n:.8,r:.62,cc:.45},grain:{name:'Pebbled vegan leather',short:'Pebbled leather',cm:11.5,wide:1.15,n:1.1,r:1,cc:.05},
  suede:{name:'Vegan suede',short:'Vegan suede',cm:12,n:1.3,r:1,cc:0},smooth:{name:'Smooth vegan leather',short:'Smooth leather',r:.42,cc:.35}};
 const SIZES={A:{w:36,h:42,d:12,drop:25},B:{w:31,h:36,d:12,drop:28}};
 try{
@@ -71,19 +71,23 @@ const cam=new T.PerspectiveCamera(30,1,1,2000),ct=new OrbitControls(cam,R.domEle
 const cnv=(w,h)=>Object.assign(document.createElement('canvas'),{width:w,height:h}),tx=(c,s)=>{const t=new T.CanvasTexture(c);t.anisotropy=8;if(s)t.colorSpace=T.SRGBColorSpace;return t};
 // texture pictures: c = light and dark (170 is the bag's own colour), n = relief, r = shine
 const maps={};await Promise.all(['croc','grain','suede'].flatMap(k=>['c','n','r'].map(async m=>{const i=await createImageBitmap(await(await fetch(`${k}_${m}.jpg`)).blob());(maps[k]??={})[m]=i})));
-const tile=(im,cm,s)=>{const c=cnv(im.width,im.height);c.getContext('2d').drawImage(im,0,0);const t=tx(c,s);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.setScalar(48.48/cm);t.anisotropy=R.capabilities.getMaxAnisotropy();return t};
-for(const k in maps){const m=maps[k],c=TEX[k].cm;m.C=tile(m.c,c,1);m.N=tile(m.n,c);m.Q=tile(m.r,c)}
+const tile=(im,cm,s,w=1)=>{const c=cnv(im.width,im.height);c.getContext('2d').drawImage(im,0,0);const t=tx(c,s);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(48.48/cm/w,48.48/cm);t.anisotropy=R.capabilities.getMaxAnisotropy();return t};
+for(const k in maps){const m=maps[k],c=TEX[k].cm,w=TEX[k].wide;m.C=tile(m.c,c,1,w);m.N=tile(m.n,c,0,w);m.Q=tile(m.r,c,0,w)}
 const fineN=tile(maps.grain.n,5),fineR=tile(maps.grain.r,5);
 const P=o=>new T.MeshPhysicalMaterial(o);
 const lb=cnv(420,120),lx=lb.getContext('2d');lx.fillStyle='#e6b36a';lx.font='600 84px system-ui,sans-serif';lx.textAlign='center';lx.textBaseline='middle';lx.fillText('LAFOLI',210,62);
 const shared={lining:P({color:0x0d0b0c,roughness:.95,side:T.BackSide}),lining2:P({color:0x0d0b0c,roughness:.95,side:T.DoubleSide}),
- gold:P({color:0xf0b040,metalness:1,roughness:.2,envMapIntensity:1.5}),goldDark:P({color:0x8a5a14,metalness:.9,roughness:.45}),label:new T.MeshBasicMaterial({map:tx(lb,1),transparent:true})};
+ gold:P({color:0xd0a866,metalness:1,roughness:.38,envMapIntensity:2}),goldDark:P({color:0x8a5a14,metalness:.9,roughness:.45}),label:new T.MeshBasicMaterial({map:tx(lb,1),transparent:true})};
 const made={},rgb=c=>new T.Color().setRGB(...c.map(v=>v/255),T.SRGBColorSpace),texOf=B=>B.pick??B.tex;
 const matFor=B=>made[B.id+texOf(B)]??=(()=>{const k=texOf(B),t=TEX[k],m=maps[k],base=rgb(B.c),lift=1/((170/255)**2.2),trim=new T.Color(B.s);
  const skin=v=>P({color:m?base.clone().multiplyScalar(lift):base,vertexColors:v,roughness:t.r,clearcoat:t.cc,clearcoatRoughness:.38,...(m?{map:m.C,normalMap:m.N,normalScale:new T.Vector2(t.n,t.n),roughnessMap:m.Q,clearcoatNormalMap:m.N,clearcoatNormalScale:new T.Vector2(t.n*.7,t.n*.7)}:{normalMap:fineN,normalScale:new T.Vector2(.12,.12)}),
   ...(k==='suede'?{sheen:1,sheenRoughness:.55,sheenColor:base.clone().lerp(new T.Color(1,1,1),.12).multiplyScalar(.6),envMapIntensity:.75}:{})});
  const hide=(c,o)=>P({color:c,roughness:.4,normalMap:fineN,normalScale:new T.Vector2(.22,.22),clearcoat:.35,clearcoatRoughness:.3,side:T.DoubleSide,...o});
- return{...shared,leather:skin(true),leatherPlain:skin(false),smooth:hide(trim),base:hide(trim.clone().multiplyScalar(.7)),stitch:P({color:trim.clone().lerp(new T.Color(1,.93,.88),.32),roughness:.75})}})();
+ // only Plum has smooth glossy trim; on the other bags the base, straps and handles are the same leather or suede as the body
+ const same=k!=='croc',all=same?Object.assign(skin(false),{side:T.DoubleSide}):hide(trim),o={};
+ if(B.lining){o.lining=shared.lining.clone();o.lining2=shared.lining2.clone();o.lining.color=o.lining2.color=rgb(B.lining)}
+ if(B.charm)o.charm=hide(rgb(B.charm));
+ return{...shared,leather:skin(true),leatherPlain:skin(false),smooth:all,base:same?all:hide(trim.clone().multiplyScalar(.7)),stitch:P({color:same?trim.clone().multiplyScalar(.6):trim.clone().lerp(new T.Color(1,.8,.8),.13),roughness:.8}),...o}})();
 const mat=matFor(BAGS[0]);let cur=BAGS.find(b=>'#'+b.id===location.hash)??BAGS[0];
 const flat={};for(const k in mat)flat[k]=P({color:/gold/.test(k)?0xf2b84b:/lining/.test(k)?0x7d8d99:0xd45f86,roughness:.75,side:mat[k].side});flat.label=null;
 const wire={};for(const k in mat)wire[k]=new T.MeshBasicMaterial({color:/gold/.test(k)?0xc98a12:0x5a1f38,wireframe:true,transparent:true,opacity:.35});wire.label=null;for(const k of['lining','lining2'])wire[k]=new T.MeshBasicMaterial({visible:false});
@@ -100,7 +104,7 @@ const label=(t,p,k='#14507a')=>{const c=Object.assign(document.createElement('ca
 const dimLine=(a,b,name,val,ext=[])=>{const g=new T.Group(),d=b.clone().sub(a).normalize();const pts=[a,b,...ext.flat()];g.add(new T.LineSegments(new T.BufferGeometry().setFromPoints(pts),lm));for(const[p,s]of[[a,-1],[b,1]]){const c=new T.Mesh(new T.ConeGeometry(.42,1.5,14),cm);c.position.copy(p).addScaledVector(d,-s*.75);c.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),d.clone().multiplyScalar(s));g.add(c)}
  g.add(label(name+' '+(unit==='cm'?+val.toFixed(1)+' cm':(val/2.54).toFixed(1)+' in'),a.clone().lerp(b,.5)));g.userData={d,m:a.clone().lerp(b,.5)};return g};
 const drop=o=>o&&(sc.remove(o),o.traverse(m=>{m.geometry?.dispose();if(m.isSprite){m.material.map.dispose();m.material.dispose()}}));
-function build(){const z=SIZES[size],V=(x,y,q)=>new T.Vector3(x,y,q);drop(bag);bag=buildBag(S,z,{leather:matFor(cur),plain:flat,wire}[look],clip);sc.add(bag);window.bag=bag;
+function build(){const z=SIZES[size],V=(x,y,q)=>new T.Vector3(x,y,q);drop(bag);bag=buildBag(S,z,{leather:matFor(cur),plain:flat,wire}[look],clip,cur.fold);sc.add(bag);window.bag=bag;
  const u=bag.userData,X=z.w/2,Z=z.d/2;shadow.scale.set(z.w*1.45,z.d*2.6,1);drop(dims);dims=new T.Group();
  dims.add(dimLine(V(-X,-.7,Z+5),V(X,-.7,Z+5),'Width',z.w,[[V(-X,-.7,Z+.6),V(-X,-.7,Z+6)],[V(X,-.7,Z+.6),V(X,-.7,Z+6)]]));
  dims.add(dimLine(V(-X-5,0,Z*.4),V(-X-5,z.h,Z*.4),'Height',z.h,[[V(-X-.6,0,Z*.4),V(-X-6,0,Z*.4)],[V(-z.w*.21,z.h,Z*.4),V(-X-6,z.h,Z*.4)]]));
@@ -121,10 +125,10 @@ const pick=(ids,id)=>ids.forEach(i=>$(i).setAttribute('aria-pressed',i===id));
 const swatch=(cv,B)=>{const k=texOf(B),m=maps[k],w=cv.width,h=cv.height,x=cv.getContext('2d',{willReadFrequently:true}),g=i=>{const z=i.width/TEX[k].cm*4.2;x.drawImage(i,120,120,z,z*h/w,0,0,w,h);return x.getImageData(0,0,w,h)};
  if(!m){const l=x.createLinearGradient(0,0,w,h);l.addColorStop(0,`rgb(${B.c.map(v=>v*1.25+18)})`);l.addColorStop(1,`rgb(${B.c.map(v=>v*.8)})`);x.fillStyle=l;x.fillRect(0,0,w,h);return}
  const c=g(m.c),n=g(m.n);for(let i=0;i<c.data.length;i+=4){const nx=n.data[i]/127.5-1,ny=n.data[i+1]/127.5-1,nz=n.data[i+2]/127.5-1,d=Math.max(0,-.5*nx+.55*ny+.67*nz)/.67,q=k==='suede'?0:Math.max(0,-.27*nx+.3*ny+.915*nz)**26*26;for(let j=0;j<3;j++)c.data[i+j]=B.c[j]*c.data[i+j]/170*(.35+.75*d)+q}x.putImageData(c,0,0)};
-const tell=()=>{const k=texOf(cur);$('tn').textContent=TEX[k].name;$('ts').textContent=k===cur.tex?cur.says:'Your pick, to compare with the shop.';$('try').hidden=!cur.open;$('tp').replaceChildren(...(cur.open??[]).map(i=>new Option(TEX[i].name,i)));$('tp').value=k;swatch($('sw'),cur);size_();for(const b of $('list').children)b.children[2].textContent=TEX[texOf(BAGS.find(B=>B.id===b.dataset.id))].short};
-$('tp').onchange=e=>{cur.pick=e.target.value;look='leather';pick(['leather','plain','wire'],'leather');tell();build()};
+const tell=()=>{const k=texOf(cur);$('tn').textContent=TEX[k].name;swatch($('sw'),cur);size_();for(const b of $('list').children)b.children[2].textContent=TEX[texOf(BAGS.find(B=>B.id===b.dataset.id))].short};
+
 const choose=B=>{cur=B;$('nm').textContent='Cosmo '+B.name;for(const b of $('list').children)b.setAttribute('aria-pressed',b.dataset.id===B.id);tell();build()};
-for(const B of BAGS){const b=document.createElement('button');b.dataset.id=B.id;b.innerHTML='<i></i><span></span><small></small>';b.children[0].style.background=`rgb(${B.c})`;b.children[1].textContent='Cosmo '+B.name;b.onclick=()=>{choose(B);try{history.replaceState(null,'','#'+B.id)}catch{}};$('list').append(b)}
+for(const B of BAGS){const b=document.createElement('button');b.dataset.id=B.id;b.innerHTML='<i></i><span></span><small></small>';b.children[0].style.background='#'+B.s.toString(16).padStart(6,'0');b.children[1].textContent='Cosmo '+B.name;b.onclick=()=>{choose(B);try{history.replaceState(null,'','#'+B.id)}catch{}};$('list').append(b)}
 addEventListener('hashchange',()=>{const b=BAGS.find(b=>'#'+b.id===location.hash);if(b)choose(b)});
 $('sA').onclick=()=>{size='A';pick(['sA','sB'],'sA');build()};$('sB').onclick=()=>{size='B';pick(['sA','sB'],'sB');build()};
 $('cm').onclick=()=>{unit='cm';pick(['cm','inch'],'cm');build()};$('inch').onclick=()=>{unit='in';pick(['cm','inch'],'inch');build()};

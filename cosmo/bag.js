@@ -6,7 +6,7 @@ const geo=(pos,uv,idx)=>{const g=new T.BufferGeometry();g.setAttribute('position
 
 // size = {w: base length, h: body height up to the handle joints, d: depth, drop: handle top to mouth}, all in cm
 // clip: 1 = side snaps closed and the sides tucked in, 0 = sides open
-export function buildBag(S,size,mat,clip=1){
+export function buildBag(S,size,mat,clip=1,fold=1){
   const {w:BW,h:BH,d:BD,drop}=size,G=new T.Group(),nW=S.W.length-1,wl=S.W.map((v,i)=>[i/nW,v]),kz=BD/12,ks=BW/36;
   const rimT=[[S.dip-.012,0],[S.dip-.010,.03],[S.dip-.006,.07],...S.rim.map(([x,t])=>[t,x])];
   const half=t=>table(wl,t)*BW,inner=t=>table(rimT,t)*BW,SNAP=.68,near=t=>Math.exp(-(((t-SNAP)/.1)**2)),deep=t=>BD/2*lerp(1,lerp(.62,.34,clip),sst(.05,1.05,t));
@@ -19,7 +19,7 @@ export function buildBag(S,size,mat,clip=1){
     const fan=.95*Math.cos(v*(9.4+1.2*Math.sin(t*4+b)))+.28*Math.sin(u*13+t*7+b*2.2);
     const below=Math.max(0,S.dip-t),vee=Math.exp(-(((Math.abs(x/BW)-.03-.42*below)/.045)**2))*sst(0,.05,below)*(1-sst(.12,.34,below));
     const pinch=-.9*Math.exp(-((x/BW/.085)**2))*sst(.38,.62,t);
-    return k*edge*kz*(amp*fan+.55*vee+pinch+.9*Math.cos(u*1.45)*Math.sin(Math.PI*cl((t-S.trim)/.62,0,1))*(b?.6:1))};
+    return k*edge*kz*(fold*(amp*fan+.55*vee+pinch)+(1-fold)*-.55*Math.exp(-((x/BW/.12)**2))*sst(.35,.62,t)+.9*Math.cos(u*1.45)*Math.sin(Math.PI*cl((t-S.trim)/.62,0,1))*(b?.6:1))};
   // one quarter of the body at height t: mouth edge -> front face -> corner -> side seam
   const NF=44,NC=10,NS=20;
   const section=(t,out=0)=>{const w=half(t)+out,z=deep(t)+out,i=inner(t),fold=Math.min(lerp(.5*sst(.3,.7,t),w*.4*sst(.38,.6,t),clip),Math.max(.1,w-i-.25)),r=Math.min(lerp(3.1,1.5,sst(.1,.6,t))*ks,w*.3),p=[];
@@ -83,10 +83,9 @@ export function buildBag(S,size,mat,clip=1){
   const sc=new T.CatmullRomCurve3(sp.map(([y,z])=>new T.Vector3(0,y,z)));G.add(new T.Mesh(ribbon(sc,1.0*ks,.17,70),mat.smooth));
   for(const s of[1,-1])stitches(sp.slice(4).map(([y,z])=>new T.Vector3(s*.74*ks,y,z+.19)),.36);
   // gold clasp, traced from the photo
-  const U=37.44*ks,cs=new T.Shape(S.clasp.map(([x,t])=>new T.Vector2(x*BW,(t-cm)*U)));
-  const cg=new T.ExtrudeGeometry(cs,{depth:.35,bevelEnabled:true,bevelThickness:.16,bevelSize:.1,bevelOffset:-.08,bevelSegments:4});
-  const lean=Math.atan2(face(0,cBot)-face(0,cTop),(cTop-cBot)*BH),cg2=new T.Group();cg2.add(new T.Mesh(cg,mat.gold));
-  const xs=S.clasp.map(p=>p[0]*BW),mx=(Math.min(...xs)+Math.max(...xs))/2,gr=new T.Mesh(new T.BoxGeometry(.1,(cTop-cBot)*U*.85,.05),mat.goldDark);gr.position.set(mx,0,.52);cg2.add(gr);
+  const U=37.44*ks,cg2=new T.Group();for(const b of S.bars){const g=new T.ExtrudeGeometry(new T.Shape(b.map(([x,t])=>new T.Vector2(x*BW,(t-cm)*U))),{depth:.18,bevelEnabled:true,bevelThickness:.2,bevelSize:.13,bevelOffset:-.13,bevelSegments:6});cg2.add(new T.Mesh(g,mat.gold))}
+  const lean=Math.atan2(face(0,cBot)-face(0,cTop),(cTop-cBot)*BH);
+  const gr=new T.Mesh(new T.BoxGeometry(.14,(cTop-cBot)*U*.84,.12),mat.gold);gr.position.set(0,0,.12);cg2.add(gr);
   cg2.position.set(0,cm*BH,zf(cm)+.12);cg2.rotation.x=-lean;G.add(cg2);
   // snap tab inside the back panel
   const tab=new T.Shape();tab.moveTo(-1.4,0);tab.lineTo(1.4,0);tab.lineTo(1.4,-2.8);tab.absarc(0,-2.8,1.4,0,-Math.PI,true);tab.lineTo(-1.4,0);
@@ -96,8 +95,8 @@ export function buildBag(S,size,mat,clip=1){
   const ct=.751,ctz=.545,ax=.332*BW,ay=ct*BH,az=face(ax,ct)+.25,dx=.383*BW,dyy=ctz*BH,dz=face(dx,ctz)+.55,ch=new T.Group();
   const leaf=new T.Shape(),tip=2.45*ks;
   for(let q=0;q<4;q++){const a=q*Math.PI/2,rot=(x,y)=>[x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a)],L=(m,...v)=>{const o=[];for(let i=0;i<v.length;i+=2)o.push(...rot(v[i]*tip,v[i+1]*tip));leaf[m](...o)};
-    if(!q)L('moveTo',.3,-.3);L('lineTo',.62,-.5);L('quadraticCurveTo',.74,-.56,.82,-.44);L('lineTo',1,-.12);L('quadraticCurveTo',1.05,0,1,.12);L('lineTo',.82,.44);L('quadraticCurveTo',.74,.56,.62,.5);L('lineTo',.3,.3)}
-  const lg=new T.ExtrudeGeometry(leaf,{depth:.22,bevelEnabled:true,bevelThickness:.16,bevelSize:.14,bevelOffset:-.1,bevelSegments:4});ch.add(new T.Mesh(lg,mat.smooth));
+    if(!q)L('moveTo',.19,-.19);L('lineTo',.6,-.4);L('quadraticCurveTo',.72,-.47,.8,-.37);L('lineTo',1,-.12);L('quadraticCurveTo',1.05,0,1,.12);L('lineTo',.8,.37);L('quadraticCurveTo',.72,.47,.6,.4);L('lineTo',.19,.19)}
+  const lg=new T.ExtrudeGeometry(leaf,{depth:.22,bevelEnabled:true,bevelThickness:.16,bevelSize:.14,bevelOffset:-.1,bevelSegments:4});ch.add(new T.Mesh(lg,mat.charm??mat.smooth));
   if(mat.label){const l=new T.Mesh(new T.PlaneGeometry(2.1*ks,.6*ks),mat.label);l.position.z=.395;ch.add(l)}
   ch.position.set(dx,dyy,dz);ch.rotation.set(0,.12,-.32);G.add(ch);
   const top=new T.Vector3(dx+Math.sin(.32)*tip*.75,dyy+Math.cos(.32)*tip*.75,dz+.3),beads=[];
