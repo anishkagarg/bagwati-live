@@ -1,0 +1,6 @@
+// Bundles src/ into app.js and stamps a version on every file, so phones never mix old and new files.
+import { build } from 'esbuild'; import { createHash } from 'node:crypto'; import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs'; import { join, dirname } from 'node:path'; import { fileURLToPath } from 'node:url';
+const root = join(dirname(fileURLToPath(import.meta.url)), '..'), h = createHash('sha256'), walk = d => { for (const f of readdirSync(join(root, d)).sort()) { const p = join(d, f); if (statSync(join(root, p)).isDirectory()) walk(p); else h.update(p).update(readFileSync(join(root, p))); } };
+for (const d of ['src', 'materials', 'swatches', 'fallback']) walk(d); h.update(readFileSync(join(root, 'styles.css'))); const v = h.digest('hex').slice(0, 10);
+await build({ entryPoints: [join(root, 'src/main.js')], outfile: join(root, 'app.js'), bundle: true, minify: true, format: 'esm', target: 'es2021', legalComments: 'eof', define: { __VER__: JSON.stringify(v) } });
+writeFileSync(join(root, 'index.html'), readFileSync(join(root, 'src/index.html'), 'utf8').replaceAll('@VER@', v)); console.log('built', v, (statSync(join(root, 'app.js')).size / 1024).toFixed(0) + ' KB');

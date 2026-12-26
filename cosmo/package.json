@@ -1,0 +1,7 @@
+{
+  "name": "cosmo-3d-bags",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "node tools/build.mjs", "test": "node tests/run.cjs" },
+  "devDependencies": { "esbuild": "^0.28.0", "three": "0.188.0", "playwright": "*" }
+}

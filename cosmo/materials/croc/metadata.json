@@ -1,0 +1,30 @@
+{
+ "id": "croc",
+ "name": "Croc-embossed vegan leather",
+ "type": "leather",
+ "tileWidthMeters": 0.24,
+ "tileHeightMeters": 0.24,
+ "normalConvention": "OpenGL",
+ "metalness": 0,
+ "neutralBaseColor": 170,
+ "normalScale": 0.8,
+ "roughness": 0.62,
+ "clearcoat": 0.45,
+ "qualityLevels": {
+  "low": {
+   "baseColor": "low/basecolor.webp",
+   "normal": "low/normal.webp",
+   "roughness": "low/roughness.webp"
+  },
+  "medium": {
+   "baseColor": "medium/basecolor.webp",
+   "normal": "medium/normal.webp",
+   "roughness": "medium/roughness.webp"
+  },
+  "high": {
+   "baseColor": "high/basecolor.webp",
+   "normal": "high/normal.webp",
+   "roughness": "high/roughness.webp"
+  }
+ }
+}

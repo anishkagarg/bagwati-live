@@ -1,0 +1,30 @@
+{
+ "id": "pebbled",
+ "name": "Pebbled vegan leather",
+ "type": "leather",
+ "tileWidthMeters": 0.132,
+ "tileHeightMeters": 0.115,
+ "normalConvention": "OpenGL",
+ "metalness": 0,
+ "neutralBaseColor": 170,
+ "normalScale": 1.1,
+ "roughness": 1,
+ "clearcoat": 0,
+ "qualityLevels": {
+  "low": {
+   "baseColor": "low/basecolor.webp",
+   "normal": "low/normal.webp",
+   "roughness": "low/roughness.webp"
+  },
+  "medium": {
+   "baseColor": "medium/basecolor.webp",
+   "normal": "medium/normal.webp",
+   "roughness": "medium/roughness.webp"
+  },
+  "high": {
+   "baseColor": "medium/basecolor.webp",
+   "normal": "medium/normal.webp",
+   "roughness": "medium/roughness.webp"
+  }
+ }
+}
