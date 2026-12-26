@@ -29,7 +29,7 @@ To deploy, commit the built files and push to `main`. GitHub Pages publishes the
 | | Low | Medium | High |
 |---|---|---|---|
 | Textures | 512 | 1024 | 2048 for croc, 1024 for the rest |
-| Pixel ratio turning / still | 1 / 1.75 | 1.25 / 2 | 2 / 2 |
+| Pixel ratio turning / still | 1 / 2 | 1.25 / 2 | 2 / 2 |
 | Bag and scene triangles | about 30,000 | about 75,000 | about 170,000, drawn again for each shadow |
 | Shadows | painted contact shadow | painted contact shadow | real, averaged when still |
 | Clear coat, suede sheen | no | no | yes |
@@ -39,7 +39,7 @@ Touch devices and unknown ones start on Low. On Auto the page measures frames on
 ## Add a leather
 1. Put `basecolor`, `normal` and `roughness` pictures in `materials/<id>/low` (512 px), `medium` (1024) and, if wanted, `high` (2048). They must tile and line up with each other. Base colour is neutral grey with an average near `neutralBaseColor`, because each bag tints it. Normals use the OpenGL direction.
 2. Copy a `metadata.json` and set the real size of one tile in metres.
-3. Point a bag at it with `tex: '<id>'` in `BAGS` in `src/main.js`, and add its name to `NAMES`. Each bag shows only its real shop material.
+3. Point a bag at it with `tex: '<id>'` in `BAGS` in `src/main.js`, and add its name to `NAMES`. `pull` adds the hollow around the hook and the studio shine; leave it out for a matt material such as suede. Each bag shows only its real shop material.
 4. Run `python3 tests/textures.py`, `python3 tools/swatches.py`, `npm run build`, `node tools/fallback.cjs <bag id>`, `npm run build`.
 
 ## The trained Python model
@@ -59,4 +59,4 @@ Emulated 360 x 740 phone in headless Chrome without a graphics chip. This compar
 ## Known limits
 - Not yet tried on a real phone. Still to check there: FPS and heat over a few minutes, touch feel, memory with other apps open, Samsung Internet as well as Chrome, colours on the screen.
 - Low has no clear coat, so Plum's shine is simpler.
-- The back of the bag and the height of the side snaps are guesses. Leathers are drawn by code to match the shop's photos, not scanned.
+- The back of the bag and the height of the side snaps are guesses. Leathers are drawn by code from sizes, colours and contrast measured on the shop's photos, not scanned. `tools/textures.py` keeps the approved Prairie suede identical; do not change its random draws.

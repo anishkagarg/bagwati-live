@@ -1,7 +1,7 @@
 // Quality levels and the controller that picks between them from measured frame times.
 export const LEVELS = {
   //        moving = pixel ratio while turning, still = one sharper picture once the bag stops
-  low:    { moving: 1,    still: 1.75, detail: .33, shadows: false, rich: false, stitches: 'lines', rim: false },
+  low:    { moving: 1,    still: 2, detail: .33, shadows: false, rich: false, stitches: 'lines', rim: false },
   medium: { moving: 1.25, still: 2,    detail: .56, shadows: false, rich: false, stitches: 'boxes', rim: true },
   high:   { moving: 2,    still: 2,    detail: 1,  shadows: true,  rich: true,  stitches: 'boxes', rim: true }
 };

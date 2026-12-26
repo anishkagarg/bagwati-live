@@ -6,13 +6,13 @@ import { Quality } from './quality.js';
 import S from './shape.json';
 
 const $ = i => document.getElementById(i), V = (x, y, z) => new T.Vector3(x, y, z);
-// One entry per bag, matched to the shop's photos. c = body colour, s = trim colour, tex = folder in materials/, fold = how much the front drapes.
+// One entry per bag, matched to the shop's photos. c = body colour, s = trim colour, tex = folder in materials/, fold = how much the front drapes, pull = the hollow around the hook.
 const BAGS = [
-  { id: 'plum', name: 'Plum', c: [40, 17, 23], s: 0x2c1119, tex: 'croc', fold: .6 },
+  { id: 'plum', name: 'Plum', c: [38, 12, 20], s: 0x2c1119, tex: 'croc', fold: .2, pull: 1.9 },
   { id: 'prairie', name: 'Prairie', c: [72, 62, 42], s: 0x473d22, tex: 'suede', fold: .2, charm: [58, 28, 35] },
-  { id: 'rouge', name: 'Rouge', c: [103, 65, 65], s: 0x542c2e, tex: 'pebbled', fold: .2, lining: [166, 128, 117] },
-  { id: 'twilight', name: 'Twilight', c: [55, 55, 55], s: 0x222223, tex: 'pebbled', fold: .2 },
-  { id: 'toffee', name: 'Toffee', c: [157, 96, 70], s: 0x8e4e30, tex: 'pebbled', fold: .2 }];
+  { id: 'rouge', name: 'Rouge', c: [102, 64, 66], s: 0x542c2e, tex: 'pebbled', fold: .2, pull: .8, lining: [166, 128, 117] },
+  { id: 'twilight', name: 'Twilight', c: [56, 56, 57], s: 0x222223, tex: 'pebbled', fold: .2, pull: .8 },
+  { id: 'toffee', name: 'Toffee', c: [163, 98, 68], s: 0x8e4e30, tex: 'pebbled', fold: .2, pull: .8 }];
 const NAMES = { croc: ['Croc-embossed vegan leather', 'Croc-embossed'], suede: ['Vegan suede', 'Vegan suede'], pebbled: ['Pebbled vegan leather', 'Pebbled leather'] };
 const SIZES = { A: { w: 36, h: 42, d: 12, drop: 25 }, B: { w: 31, h: 36, d: 12, drop: 28 } };          // cm
 const query = new URLSearchParams(location.search), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -64,7 +64,14 @@ function start() {
     for (const [w, h, x, y, z, k] of [[20, 14, 0, 11, 3, 5], [15, 7, 2, -2.5, 16, .75], [15, 7, -2, -2.5, -16, .75], [5, 15, -15, 3, 9, 7], [4, 15, 16, 2, 7, 4], [7, 9, 3, 7, 17, 3.2], [5, 14, -10, 3, -15, 4.5], [5, 14, 12, 4, -14, 4.5]]) { const m = add(new T.PlaneGeometry(w, h), k, T.DoubleSide); m.position.set(x, y, z); m.lookAt(0, 0, 0); }
     return s;
   })();
-  let env = null; const light = () => { env?.dispose(); env = pm.fromScene(studio, .02, .1, 100, { size: 128 }); sc.environment = env.texture; };
+  // What the shiny leathers reflect: one big soft light in front and above, a low glow for the base, dark on both sides, as in the shop's studio photos.
+  const gloss = (() => {
+    const s = new T.Scene(), add = (g, k, side) => { const m = new T.Mesh(g, new T.MeshBasicMaterial({ color: new T.Color(k, k, k), side })); s.add(m); return m; };
+    add(new T.BoxGeometry(40, 30, 40), .1, T.BackSide);
+    for (const [w, h, x, y, z, k] of [[9, 10, 0, 7.8, 14, 7.5], [18, 4, 0, -2.7, 15, 2.2], [5, 9, 8.6, 2.6, 14, 4.6], [5, 9, -8.6, 2.6, 14, 2.4], [5, 9, 8.6, 2.6, -14, 3.5], [5, 9, -8.6, 2.6, -14, 3.5], [20, 14, 0, 14, 0, 2.2], [3, 14, -15, 3, 6, 5], [3, 14, 15, 3, 6, 4], [9, 9, 0, 8, -14, 6], [18, 4.2, 0, -2.4, -15, 2]]) { const m = add(new T.PlaneGeometry(w, h), k, T.DoubleSide); m.position.set(x, y, z); m.lookAt(0, 0, 0); }
+    return s;
+  })();
+  let env = null, shine = null; const light = () => { env?.dispose(); shine?.dispose(); env = pm.fromScene(studio, .02, .1, 100, { size: 128 }); shine = pm.fromScene(gloss, .03, .1, 100, { size: 128 }); sc.environment = env.texture; };
   light();
   const key = new T.DirectionalLight(0xffffff, 1.35); key.position.set(-60, 105, 85); key.target.position.set(0, 30, 0);
   const rim = new T.DirectionalLight(0xffffff, .75); rim.position.set(20, 120, -30); rim.target.position.set(0, 30, 0); sc.add(key, key.target, rim, rim.target);
@@ -99,10 +106,10 @@ function start() {
   let size = 'A', clip = 1, look = 'leather', info = null, geoMs = 0, matMs = 0; const bag = new T.Group(), built = new Map(); sc.add(bag);
   const P = o => new T.MeshStandardMaterial(o);
   const shared = { goldDark: P({ color: 0x5a4020, metalness: 1, roughness: .5 }), gold: P({ color: 0xd0a866, metalness: 1, roughness: .38, envMapIntensity: 2 }), label: (() => { const c = cnv(420, 120), x = c.getContext('2d'); x.fillStyle = '#e6b36a'; x.font = '600 84px system-ui,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('LAFOLI', 210, 62); return new T.MeshBasicMaterial({ map: ctex(c), transparent: true }); })() };
-  const geoKey = (c = clip) => [size, c, cur.fold, quality.settings.detail].join();
+  const geoKey = (c = clip) => [size, c, cur.fold, cur.pull, quality.settings.detail].join();
   function geometryFor(c = clip) {
     const k = geoKey(c); let g = built.get(k);
-    if (!g) { const t = performance.now(); g = buildBag(S, SIZES[size], { clip: c, fold: cur.fold, detail: quality.settings.detail }); geoMs = performance.now() - t; quality.pause(); }
+    if (!g) { const t = performance.now(); g = buildBag(S, SIZES[size], { clip: c, fold: cur.fold, pull: cur.pull ?? 0, detail: quality.settings.detail }); geoMs = performance.now() - t; quality.pause(); }
     built.delete(k); built.set(k, g);
     while (built.size > 4) { const [old, o] = built.entries().next().value; if (old === shownKey) { built.delete(old); built.set(old, o); continue; } built.delete(old); for (const i in o.geometry) o.geometry[i].dispose(); }
     return g;
@@ -125,7 +132,7 @@ function start() {
     for (const k in meshes) { meshes[k].material = get(k) ?? mats[k]; if (k === 'label') meshes[k].visible = look === 'leather'; }
     stitches.visible = look !== 'wire'; if (stitches.isLineSegments) lineMat.color.copy(get('stitch').color); else stitches.material = get('stitch'); beads.material = get('gold');
   }
-  const setMats = tex => { const old = mats, t = performance.now(); mats = bagMaterials(cur, tex, quality.settings.rich, shared); if (Object.keys(meshes).length) paint(); if (old) freeMaterials(old, shared); matMs = performance.now() - t; };
+  const setMats = tex => { const old = mats, t = performance.now(); mats = bagMaterials(cur, tex, quality.settings.rich, shared, cur.pull ? shine.texture : null); if (Object.keys(meshes).length) paint(); if (old) freeMaterials(old, shared); matMs = performance.now() - t; };
   /** Shows the bag at once, in plain colour if need be, then small textures, then the level's own. Late answers for an earlier choice are ignored. */
   async function loadLeather() {
     const mine = ++ticket, B = cur, want = quality.level; let shown = false;
@@ -198,7 +205,8 @@ function start() {
   // ---- once the bag is still: one sharper picture. High then averages 32 pictures lit from slightly different spots for soft shadows, and stops. ----
   const overlay = cnv(1, 1); overlay.className = 'still'; $('v').append(overlay); const k0 = key.position.clone(), r0 = rim.position.clone(), SN = 32; let n = 0;
   const h2 = (i, b) => { let f = 1, r = 0; while (i) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
-  function settle() { if (asked || lost || document.hidden || held) return; quality.pause(); setRatio(quality.settings.still); draw(); still = true; n = 0; panel?.(); if (quality.settings.shadows) rest = setTimeout(refine, 60); }
+  function settle() { if (asked || lost || document.hidden || held) return; quality.pause(); const own = devicePixelRatio || 1; setRatio(own <= quality.settings.still + .75 ? own : quality.settings.still); draw();   // the screen's own sharpness where possible: stretching the picture puts dotted rows in the fine grain
+    still = true; n = 0; panel?.(); if (quality.settings.shadows) rest = setTimeout(refine, 60); }
   function refine() {
     if (!still || lost || document.hidden) return; const x = overlay.getContext('2d'), w = R.domElement.width, h = R.domElement.height; if (!n) { overlay.width = w; overlay.height = h; }
     const a = h2(n + 1, 2), b = h2(n + 1, 3), d = Math.sqrt(a) * 26, p = b * 6.2832, s = Math.sqrt(b) * .86, f = a * 6.2832, o = { ...cam.view };

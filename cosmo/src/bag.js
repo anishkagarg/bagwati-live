@@ -8,9 +8,9 @@ const geo=(pos,uv,idx)=>{const g=new T.BufferGeometry();g.setAttribute('position
 
 // One geometry per material, so the whole bag is about ten draw calls however many pieces it is made of.
 const KEYS=['leather','leatherPlain','smooth','charm','base','lining','lining2','gold','goldDark','label'];
-export function buildBag(S,size,{clip=1,fold=1,detail=1}={}){
+export function buildBag(S,size,{clip=1,fold=1,pull=0,detail=1}={}){
   DET=detail;const mat={};for(const k of KEYS){mat[k]=new T.Material();mat[k].name=k}
-  const{G,dash,beads,info}=shape(S,size,mat,clip,fold);G.updateMatrixWorld(true);const parts={},v=new T.Vector3(),nm=new T.Matrix3();
+  const{G,dash,beads,info}=shape(S,size,mat,clip,fold,pull);G.updateMatrixWorld(true);const parts={},v=new T.Vector3(),nm=new T.Matrix3();
   G.traverse(o=>{if(o.isMesh)(parts[o.material.name]??=[]).push(o)});
   const geometry={};for(const k in parts){let nv=0,ni=0;for(const{geometry:g}of parts[k]){nv+=g.attributes.position.count;ni+=g.index?g.index.count:g.attributes.position.count}
     const P=new Float32Array(nv*3),N=new Float32Array(nv*3),U=new Float32Array(nv*2),C=new Float32Array(nv*3).fill(1),I=nv>65535?new Uint32Array(ni):new Uint16Array(ni);let a=0,b=0;
@@ -23,7 +23,7 @@ export function buildBag(S,size,{clip=1,fold=1,detail=1}={}){
 
 // size = {w: base length, h: body height up to the handle joints, d: depth, drop: handle top to mouth}, all in cm
 // clip: 1 = side snaps closed and the sides tucked in, 0 = sides open
-function shape(S,size,mat,clip,fold){
+function shape(S,size,mat,clip,fold,pull){
   const {w:BW,h:BH,d:BD,drop}=size,G=new T.Group(),nW=S.W.length-1,wl=S.W.map((v,i)=>[i/nW,v]),kz=BD/12,ks=BW/36;
   const rimT=[[S.dip-.012,0],[S.dip-.010,.03],[S.dip-.006,.07],...S.rim.map(([x,t])=>[t,x])];
   const half=t=>table(wl,t)*BW,inner=t=>table(rimT,t)*BW,SNAP=.68,near=t=>Math.exp(-(((t-SNAP)/.1)**2)),deep=t=>BD/2*lerp(1,lerp(.62,.34,clip),sst(.05,1.05,t));
@@ -36,7 +36,8 @@ function shape(S,size,mat,clip,fold){
     const fan=.95*Math.cos(v*(9.4+1.2*Math.sin(t*4+b)))+.28*Math.sin(u*13+t*7+b*2.2);
     const below=Math.max(0,S.dip-t),vee=Math.exp(-(((Math.abs(x/BW)-.03-.42*below)/.045)**2))*sst(0,.05,below)*(1-sst(.12,.34,below));
     const pinch=-.9*Math.exp(-((x/BW/.085)**2))*sst(.38,.62,t);
-    return k*edge*kz*(fold*(amp*fan+.55*vee+pinch)+(1-fold)*-.55*Math.exp(-((x/BW/.12)**2))*sst(.35,.62,t)+.9*Math.cos(u*1.45)*Math.sin(Math.PI*cl((t-S.trim)/.62,0,1))*(b?.6:1))};
+    // pull: the soft hollow behind the strap and hook, which gives the smooth leathers their glow in the middle
+    return k*edge*kz*(-pull*Math.exp(-((x/BW/.17)**2))*sst(.28,.6,t)+fold*(amp*fan+.55*vee+pinch)+(1-fold)*-.55*Math.exp(-((x/BW/.12)**2))*sst(.35,.62,t)+.9*Math.cos(u*1.45)*Math.sin(Math.PI*cl((t-S.trim)/.62,0,1))*(b?.6:1))};
   // one quarter of the body at height t: mouth edge -> front face -> corner -> side seam
   const NF=q_(44,10),NC=q_(10,4),NS=q_(20,8);
   const section=(t,out=0)=>{const w=half(t)+out,z=deep(t)+out,i=inner(t),fold=Math.min(lerp(.5*sst(.3,.7,t),w*.4*sst(.38,.6,t),clip),Math.max(.1,w-i-.25)),r=Math.min(lerp(3.1,1.5,sst(.1,.6,t))*ks,w*.3),p=[];
