@@ -49,7 +49,7 @@ function shape(S,size,mat,clip,fold,pull){
   const quarter=(ts,sx,sz,opt={})=>{const pos=[],uv=[],idx=[],col=[],n=NF+NC+NS+1;
     ts.forEach((t,j)=>{const p=section(t,(opt.out??0)-(opt.round&&j===0?.45:0));const i0=p[0][0];let arc=p[0][0];p.forEach(([x,z],k)=>{if(k)arc+=Math.hypot(x-p[k-1][0],z-p[k-1][1]);
       pos.push(sx*x,t*BH,sz*z);uv.push(.5+sx*sz*arc/CM,(t-S.trim)*BH/CM);
-      const q=cl((k-NF-NC)/NS,0,1),ao=opt.weld?(1-.42*Math.exp(-Math.max(0,t-S.trim)*BH/.7))*(1-lerp(.25,.62,clip)*sst(.05,1,q))*(1-.25*Math.exp(-(x-i0)/.35)*(i0>0?1:0)):1;const st=opt.weld&&sz>0?1-.45*Math.exp(-((x/(1.25*BW/36))**4))*sst(S.dip-.17,S.dip-.12,t)*(1-sst(S.dip+.01,S.dip+.03,t)):1;col.push(ao*st,ao*st,ao*st)})});
+      const q=cl((k-NF-NC)/NS,0,1),ao=opt.weld?(1-.42*Math.exp(-Math.max(0,t-S.trim)*BH/.7))*(1-lerp(.25,.62,clip)*sst(.05,1,q))*(1-.25*Math.exp(-(x-i0)/.35)*(i0>0?1:0)):1;const st=opt.weld&&sz>0?1-.45*Math.exp(-((x/(1.25*BW/36))**4))*sst(S.dip-.17,S.dip-.12,t)*(1-sst(S.dip+.01,S.dip+.03,t)):1;const un=opt.weld&&sx*sz>0&&sz>0?1-.5*(1-sst(1.7*ks,3.5*ks,Math.hypot(x-.383*BW-.1,t*BH-.545*BH+.45))):1,sh=ao*st*un;col.push(sh,sh,sh)})});
     for(let j=0;j<ts.length-1;j++)for(let k=0;k<n-1;k++){const a=j*n+k,b=a+1,c=a+n,d=c+1;sx*sz>0?idx.push(a,b,c,b,d,c):idx.push(a,c,b,b,c,d)}
     const g=geo(pos,uv,idx);g.setAttribute('color',new T.Float32BufferAttribute(col,3));
     if(opt.weld){const N=g.attributes.normal;for(let j=0;j<ts.length;j++){if(inner(ts[j])===0){const a=j*n;const v=new T.Vector3(0,N.getY(a),N.getZ(a)).normalize();N.setXYZ(a,v.x,v.y,v.z)}}}
@@ -94,12 +94,16 @@ function shape(S,size,mat,clip,fold,pull){
     for(const s of[1,-1]){const e=[...down,...hp.slice(0,5)].map(([x,y])=>new T.Vector3(s*x,y,zz(y)));const c=new T.CatmullRomCurve3(e),nl=q_(30,12),nr=rd(14),g=new T.TubeGeometry(c,nl,.72*ks,nr),P=g.attributes.position,q=new T.Vector3(),U=g.attributes.uv,len=c.getLength()/CM;
       for(let a=0;a<=nl;a++){c.getPointAt(a/nl,q);const m=Math.sin(Math.PI*cl(a/nl*.93+.06,0,1))**.6*.98+.05;for(let b=0;b<=nr;b++){const i=a*(nr+1)+b;U.setXY(i,U.getX(i)*len,U.getY(i)*2*Math.PI*.72*ks/CM);P.setXYZ(i,q.x+(P.getX(i)-q.x)*m,q.y+(P.getY(i)-q.y)*m,q.z+(P.getZ(i)-q.z)*m)}}g.computeVertexNormals();G.add(new T.Mesh(g,mat.leatherPlain))}
   }
-  // closing strap over the front edge
+  // closing strap: sewn to the outside of the back, over the back edge, across the opening and down the front to the hook (see the shop's inside photos)
   const cy=S.clasp.map(p=>p[1]),cTop=Math.max(...cy),cBot=Math.min(...cy),cm=(cTop+cBot)/2;
-  const zf=t=>face(0,t)+.22,sp=[];sp.push([dipY-3,zf(S.dip)-.75],[dipY-.6,zf(S.dip)-.7],[dipY+.2,zf(S.dip)-.55],[dipY+.45,zf(S.dip)-.2],[dipY+.15,zf(S.dip)+.12]);
+  const zf=t=>face(0,t)+.22,ze=zf(S.dip),sp=[],from=S.dip-6.5*ks/BH;
+  for(let k=0;k<6;k++){const t=lerp(from,S.dip-.02,k/5);sp.push([t*BH,-zf(t)-.05])}
+  sp.push([dipY+.12,-ze-.1],[dipY+.45,-ze+.25],[dipY+.8,0],[dipY+.45,ze-.25],[dipY+.12,ze+.1]);
   for(let k=1;k<=10;k++){const t=lerp(S.dip-.02,cTop-.02,k/10);sp.push([t*BH,zf(t)+.05])}
-  const sc=new T.CatmullRomCurve3(sp.map(([y,z])=>new T.Vector3(0,y,z)));G.add(new T.Mesh(ribbon(sc,1.0*ks,.17,q_(70,24)),mat.smooth));
-  for(const s of[1,-1])stitches(sp.slice(4).map(([y,z])=>new T.Vector3(s*.74*ks,y,z+.19)),.36);
+  const sc=new T.CatmullRomCurve3(sp.map(([y,z])=>new T.Vector3(0,y,z)),false,'centripetal');G.add(new T.Mesh(ribbon(sc,1.0*ks,.17,q_(110,44)),mat.smooth));
+  for(const s of[1,-1])stitches(Array.from({length:49},(_,i)=>{const p=sc.getPointAt(i/48),t=sc.getTangentAt(i/48);return new T.Vector3(s*.74*ks,p.y+t.z*.19,p.z-t.y*.19)}),.36);
+  {const e=new T.Shape();e.moveTo(ks,.02);e.absarc(0,0,ks,0,-Math.PI,true);e.lineTo(-ks,.02);const m=new T.Mesh(new T.ExtrudeGeometry(e,{depth:.3,bevelEnabled:false,curveSegments:rd(14)}),mat.smooth);m.position.set(0,from*BH,-zf(from)-.2);G.add(m);   // rounded sewn end
+    stitches(Array.from({length:9},(_,i)=>{const a=-Math.PI*i/8;return new T.Vector3(Math.cos(a)*.74*ks,from*BH+Math.sin(a)*.74*ks,-zf(from)-.24)}),.36)}
   // gold clasp, traced from the photo
   const U=37.44*ks,cg2=new T.Group();for(const b of S.bars){const g=new T.ExtrudeGeometry(new T.Shape(b.map(([x,t])=>new T.Vector2(x*BW,(t-cm)*U))),{depth:.18,bevelEnabled:true,bevelThickness:.2,bevelSize:.13,bevelOffset:-.13,bevelSegments:q_(6,2),curveSegments:rd(12)});cg2.add(new T.Mesh(g,mat.gold))}
   const lean=Math.atan2(face(0,cBot)-face(0,cTop),(cTop-cBot)*BH);
@@ -109,17 +113,29 @@ function shape(S,size,mat,clip,fold,pull){
   const tab=new T.Shape();tab.moveTo(-1.4,0);tab.lineTo(1.4,0);tab.lineTo(1.4,-2.8);tab.absarc(0,-2.8,1.4,0,-Math.PI,true);tab.lineTo(-1.4,0);
   for(const s of[1,-1]){const m=new T.Mesh(new T.ExtrudeGeometry(tab,{depth:.15,bevelEnabled:false}),mat.smooth);m.position.set(0,dipY-.3,s>0?-face(0,S.dip)+.22:face(0,S.dip)-.42);G.add(m);
     const d=new T.Mesh(new T.CylinderGeometry(.75,.75,.14,rd(28)),mat.smooth);d.rotation.x=Math.PI/2;d.position.set(0,dipY-2.9,s>0?-face(0,S.dip)+.42:face(0,S.dip)-.5);G.add(d)}
-  // four-leaf charm on two ball chains
-  const ct=.751,ctz=.545,ax=.332*BW,ay=ct*BH,az=face(ax,ct)+.25,dx=.383*BW,dyy=ctz*BH,dz=face(dx,ctz)+.55,ch=new T.Group();
+  // four-leaf charm on two ball chains, hung from a gold stud and link pressed onto the front corner
+  const corner=t=>{const w=half(t),r=Math.min(lerp(3.1,1.5,sst(.1,.6,t))*ks,w*.3);return{w,r}};
+  const skin=(x,y)=>{const t=y/BH,{w,r}=corner(t),q=cl((x-w+r)/r,0,1),z=face(Math.min(x,w-r),t)-r+r*Math.sqrt(1-q*q);return z+fold3(x,y,z)};
+  const ct=.757,cw=corner(ct),turn=.85,ax=cw.w-cw.r+cw.r*Math.sin(turn),ay=ct*BH,az=face(cw.w-cw.r,ct)-cw.r+cw.r*Math.cos(turn);
+  const dx=.383*BW,dyy=.545*BH,dz=face(dx,.545)+.4,ch=new T.Group();
   const leaf=new T.Shape(),tip=2.45*ks;
   for(let q=0;q<4;q++){const a=q*Math.PI/2,rot=(x,y)=>[x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a)],L=(m,...v)=>{const o=[];for(let i=0;i<v.length;i+=2)o.push(...rot(v[i]*tip,v[i+1]*tip));leaf[m](...o)};
     if(!q)L('moveTo',.19,-.19);L('lineTo',.6,-.4);L('quadraticCurveTo',.72,-.47,.8,-.37);L('lineTo',1,-.12);L('quadraticCurveTo',1.05,0,1,.12);L('lineTo',.8,.37);L('quadraticCurveTo',.72,.47,.6,.4);L('lineTo',.19,.19)}
-  const lg=new T.ExtrudeGeometry(leaf,{depth:.22,bevelEnabled:true,bevelThickness:.16,bevelSize:.14,bevelOffset:-.1,bevelSegments:q_(4,2),curveSegments:rd(12)});ch.add(new T.Mesh(lg,mat.charm??mat.smooth));
-  if(mat.label){const l=new T.Mesh(new T.PlaneGeometry(2.1*ks,.6*ks),mat.label);l.position.z=.395;ch.add(l)}
-  ch.position.set(dx,dyy,dz);ch.rotation.set(0,.12,-.32);G.add(ch);
-  const top=new T.Vector3(dx+Math.sin(.32)*tip*.75,dyy+Math.cos(.32)*tip*.75,dz+.3),beads=[];
-  for(const s of[-1,1]){const c=new T.QuadraticBezierCurve3(new T.Vector3(ax,ay,az),new T.Vector3((ax+top.x)/2+s*.55,(ay+top.y)/2-.2,Math.max(az,top.z)+.1),top),n=Math.round(c.getLength()/.27);for(let i=0;i<=n;i++)beads.push(c.getPointAt(i/n))}
-  const ringm=new T.Mesh(new T.TorusGeometry(.42,.1,rd(10),rd(28)),mat.gold);ringm.position.set(ax-.1,ay+.3,az);ringm.rotation.y=.9;G.add(ringm);
+  const lg=new T.ExtrudeGeometry(leaf,{depth:.22,bevelEnabled:true,bevelThickness:.16,bevelSize:.14,bevelOffset:-.1,bevelSegments:q_(4,2),curveSegments:rd(12)});ch.add(new T.Mesh(lg,mat.charm));
+  {const g=new T.ExtrudeGeometry(leaf,{depth:.1,bevelEnabled:true,bevelThickness:.07,bevelSize:.06,bevelOffset:-.06,bevelSegments:1,curveSegments:rd(8)});g.scale(.8,.8,1);g.translate(0,0,.33);ch.add(new T.Mesh(g,mat.charm))}   // raised middle, leaving the pressed line around the edge
+ 
+  if(mat.label){const l=new T.Mesh(new T.PlaneGeometry(2.1*ks,.6*ks),mat.label);l.position.z=.53;ch.add(l)}
+  const lie=Math.atan((skin(dx,dyy+1.5)-skin(dx,dyy-1.5))/3);ch.position.set(dx,dyy,dz);ch.rotation.set(lie,.2,-.2);G.add(ch);
+  // the stud and link, built flat and then turned to face out of the corner
+  const hw=new T.Group(),link=new T.Shape(),stadium=(o,r,h)=>{o.moveTo(r,h);o.absarc(0,h,r,0,Math.PI,false);o.lineTo(-r,-h);o.absarc(0,-h,r,Math.PI,2*Math.PI,false);o.lineTo(r,h);return o};
+  stadium(link,.66*ks,.3*ks);link.holes.push(stadium(new T.Path(),.4*ks,.3*ks));
+  const lk=new T.Mesh(new T.ExtrudeGeometry(link,{depth:.26,bevelEnabled:true,bevelThickness:.06,bevelSize:.05,bevelOffset:-.05,bevelSegments:1,curveSegments:rd(10)}),mat.gold);lk.position.set(0,-.3*ks,.02);hw.add(lk);
+  const stud=new T.Mesh(new T.CylinderGeometry(.4*ks,.38*ks,.62,rd(28)),mat.gold);stud.rotation.x=Math.PI/2;stud.position.set(0,.12*ks,.28);hw.add(stud);
+  const loop=new T.Mesh(new T.TorusGeometry(.27*ks,.08,rd(8),rd(20)),mat.gold);loop.rotation.y=Math.PI/2;loop.position.set(0,-1.2*ks,.17);hw.add(loop);
+  hw.rotation.set(0,turn,0);hw.position.set(ax,ay,az);G.add(hw);
+  // two strands from the loop to the hole in the top leaf, resting on the leather
+  G.updateMatrixWorld(true);const lift=o=>o.z+fold3(o.x,o.y,o.z),beads=[],a0=new T.Vector3(0,-1.42*ks,.17).applyMatrix4(hw.matrixWorld),a1=new T.Vector3(0,tip*.86,.5).applyMatrix4(ch.matrixWorld);a0.z+=lift(hw.position)-hw.position.z;a1.z+=lift(ch.position)-ch.position.z;
+  for(const s of[-1,1]){const n=Math.round(a0.distanceTo(a1)/.27);for(let i=0;i<=n;i++){const k=i/n,p=a0.clone().lerp(a1,k);p.x+=s*.3*Math.sin(Math.PI*k)**.7;p.z=Math.max(p.z,skin(p.x,p.y)+.16);beads.push(p)}}
   dash.forEach(([p])=>p.z+=fold3(p.x,p.y,p.z));
   // bend every part with the folds; normals follow the slope of the fold so there is no visible join
   const e=.05;for(const o of G.children){

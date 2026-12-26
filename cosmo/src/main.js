@@ -138,7 +138,7 @@ function start() {
     const mine = ++ticket, B = cur, want = quality.level; let shown = false;
     const use = tex => { if (mine !== ticket) return false; setMats(tex); setKey = tex.key; trim([tex.key]); quality.pause(); need(); return shown = true; };
     for (const level of want === 'low' ? ['low'] : ['low', want]) {
-      try { const tex = await loadSet(B.tex, level, R); if (mine !== ticket) return; use(tex); $('note').hidden = true; }
+      try { const tex = await loadSet(B.tex, level, R); if (mine !== ticket) return; use(tex); $('note').hidden = true; if (level === want) setTimeout(() => { if (mine === ticket) quality.check(); }, 80); }
       catch (e) { if (mine !== ticket) return; console.warn(e); if (!shown) { $('note').textContent = 'The leather texture did not load. Showing plain colour. Pick the bag again to retry.'; $('note').hidden = false; } return; }   // keep whatever is already showing
     }
   }
@@ -147,7 +147,7 @@ function start() {
   // ---- quality ----
   function applyQuality() {
     const q = quality.settings; R.shadowMap.enabled = key.castShadow = rim.castShadow = cast.visible = q.shadows; rim.visible = q.rim; sc.environmentIntensity = q.rim ? .62 : .6; key.intensity = q.shadows ? 1.35 : q.rim ? 1.25 : 1.22;
-    contact.material.opacity = q.shadows ? .8 : 1; $('q').value = quality.auto ? 'auto' : quality.level; $('qa').textContent = quality.auto ? `Auto (${quality.level})` : 'Auto';
+    contact.material.opacity = q.shadows ? .8 : 1; $('q').value = quality.auto ? 'auto' : quality.level; const name = quality.level[0].toUpperCase() + quality.level.slice(1); $('qa').textContent = quality.auto ? `Auto: ${name}` : 'Auto';
     fitCanvas(); if (info) { if (geoKey() !== shownKey || stitches.isLineSegments !== (q.stitches === 'lines')) showGeometry(); loadLeather(); } need();
   }
   $('q').onchange = e => quality.set(e.target.value);
@@ -188,6 +188,12 @@ function start() {
   // ---- one frame ----
   const sp = new T.Spherical(), sg = new T.Spherical(), v = V(), q = new T.Quaternion(), mt = new T.Matrix4();
   function draw() { R.render(sc, cam); count.draws++; }
+  /** Milliseconds this device needs for one frame at the current level. Reading a pixel back makes the graphics chip finish each frame first. */
+  quality.measure = () => {
+    if (lost || document.hidden) return 0; const gl = R.getContext(), px = new Uint8Array(4), one = () => { const t = performance.now(); R.render(sc, cam); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return performance.now() - t; };
+    const was = ratio; setRatio(quality.settings.moving); one(); let sum = 0, k = 0; while (k < 6 && sum < 90) { sum += one(); k++; }   // the first one also prepares the materials, so it does not count
+    if (still) { setRatio(was); draw(); } else need(); quality.pause(); return sum / k;
+  };
   function tick(now) {
     asked = false; if (lost || document.hidden) { quality.pause(); return; } let moving = held;
     if (goal) { ct.target.lerp(goal.t, .16); sp.setFromVector3(v.copy(cam.position).sub(ct.target)); sg.setFromVector3(goal.d); let dt = sg.theta - sp.theta; dt = Math.atan2(Math.sin(dt), Math.cos(dt)); sp.theta += dt * .16; sp.phi += (sg.phi - sp.phi) * .16; sp.radius += (goal.r - sp.radius) * .16; sp.makeSafe(); cam.position.setFromSpherical(sp).add(ct.target); if (Math.abs(dt) + Math.abs(sg.phi - sp.phi) < .002 && Math.abs(goal.r - sp.radius) < .1) goal = null; need(); moving = true; }
@@ -224,6 +230,6 @@ function start() {
   const forced = query.get('q'); if (['low', 'medium', 'high'].includes(forced)) { quality.auto = false; quality.level = forced; }
   let panel = null; setMats(null); geometryFor(); showGeometry(); applyQuality(); go(...HOME, true); $('msg').hidden = true; window.ready = true;
   if (query.has('perf')) import('./perf.js').then(m => { panel = m.default({ R, quality, stats, count, times: () => ({ geoMs, matMs }) }); need(); });
-  window.cosmo = { view: (...a) => { stop(); go(...a, true); }, quality, count, distance: () => cam.position.distanceTo(ct.target), info: () => ({ calls: R.info.render.calls, tris: R.info.render.triangles, lines: R.info.render.lines, ...R.info.memory, ratio, level: quality.level, still, n, setKey, geoMs }), renderer: R };
+  window.cosmo = { view: (...a) => { stop(); go(...a, true); }, near: (at, dir, dist) => { stop(); goal = null; ct.target.set(...at); cam.position.copy(ct.target).addScaledVector(V(...dir).normalize(), dist); need(); }, quality, count, distance: () => cam.position.distanceTo(ct.target), info: () => ({ calls: R.info.render.calls, tris: R.info.render.triangles, lines: R.info.render.lines, ...R.info.memory, ratio, level: quality.level, still, n, setKey, geoMs }), renderer: R };
 }
 try { start(); } catch (e) { flatView(e); }

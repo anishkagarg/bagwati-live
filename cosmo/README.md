@@ -34,7 +34,11 @@ To deploy, commit the built files and push to `main`. GitHub Pages publishes the
 | Shadows | painted contact shadow | painted contact shadow | real, averaged when still |
 | Clear coat, suede sheen | no | no | yes |
 
-Touch devices and unknown ones start on Low. On Auto the page measures frames only while the bag turns: under 27 FPS for 2.5 seconds it lowers the pixel ratio, then the level; over 50 FPS it goes up one, never back to a level that was too slow, and phones stop at Medium. Pick a level under Options, or force one with `?q=low`, `?q=medium` or `?q=high`.
+Every device starts on Low so the bag shows at once. On Auto the page then times how long the graphics chip needs for one frame of the real bag, and moves up while there is clear room (under 9 ms on Low, 7 ms on Medium) or back down when a level is too heavy (over 22 ms). The menu shows the choice, such as `Auto: High`. While the bag turns it keeps watching: under 27 FPS for 2.5 seconds it lowers the pixel ratio, then the level, and it never returns to a level that was too slow. Devices reporting under 3 GB of memory stop at Medium. Pick a level under Options, or force one with `?q=low`, `?q=medium` or `?q=high`.
+
+## How the parts attach (seen in the shop's photos)
+
+The closing strap is sewn to the outside of the back, crosses the opening and ends in the gold hook on the front. How far down the back it is sewn is a guess, as no photo shows the back. The charm hangs from a gold stud and link pressed onto the front right corner.
 
 ## Add a leather
 1. Put `basecolor`, `normal` and `roughness` pictures in `materials/<id>/low` (512 px), `medium` (1024) and, if wanted, `high` (2048). They must tile and line up with each other. Base colour is neutral grey with an average near `neutralBaseColor`, because each bag tints it. Normals use the OpenGL direction.

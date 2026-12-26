@@ -59,8 +59,9 @@ export function bagMaterials(B, tex, rich, shared, shine) {
   };
   const plain = (c, roughness = .3) => new T.MeshStandardMaterial({ color: c, roughness, metalness: 0, side: T.DoubleSide, vertexColors: true, ...(shine && { envMap: shine, envMapIntensity: .62 }) });
   const body = skin(T.FrontSide), both = croc ? plain(trim) : skin(T.DoubleSide);     // only Plum has smooth trim, the others are one leather all over
+  const calm = both.clone(); if (!croc) calm.normalScale.multiplyScalar(.3);               // the charm is pressed flat, so its grain is much softer
   const lining = c => new T.MeshStandardMaterial({ color: c, roughness: .95, side: T.BackSide, vertexColors: true }), lc = B.lining ? rgb(B.lining) : new T.Color(0x0d0b0c), l2 = lining(lc); l2.side = T.DoubleSide;
-  return { ...shared, leather: body, leatherPlain: body, smooth: both, base: croc ? plain(trim.clone().multiplyScalar(.7)) : both, charm: B.charm ? plain(rgb(B.charm), .45) : both, lining: lining(lc), lining2: l2,
+  return { ...shared, leather: body, leatherPlain: body, smooth: both, base: croc ? plain(trim.clone().multiplyScalar(.7)) : both, charm: B.charm ? plain(rgb(B.charm), .45) : calm, lining: lining(lc), lining2: l2,
     stitch: new T.MeshStandardMaterial({ color: croc ? trim.clone().lerp(new T.Color(1, .8, .8), .13) : trim.clone().multiplyScalar(.6), roughness: .8 }) };
 }
 /** Free a bag's materials. Textures belong to the cache above and are left alone. */
