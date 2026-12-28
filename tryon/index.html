@@ -97,7 +97,7 @@
       <div style="display:flex;flex-direction:column;gap:12px;margin-top:10px">
         <label><span>Your shoulder width: <b id="shoulderVal">36</b> cm</span><input type="range" id="shoulderCm" min="30" max="46" step="1" value="36"></label>
         <label><span>How far the bag turns to the side: <b id="angleVal">70</b>°</span><input type="range" id="angle" min="0" max="90" step="1" value="70"></label>
-        <label><span>How far the bag hangs out beside your arm: <b id="outVal">14</b> cm</span><input type="range" id="out" min="0" max="30" step="1" value="14"></label>
+        <label><span>How far the bag hangs out beside your arm: <b id="outVal">6</b> cm</span><input type="range" id="out" min="0" max="30" step="1" value="6"></label>
         <label><span>Swing: <b id="swingVal">100</b>%</span><input type="range" id="swing" min="0" max="150" step="10" value="100"></label>
         <label>Picture quality<select id="quality"><option value="auto">Auto</option><option value="low">Low (fast)</option><option value="medium">Medium</option></select></label>
         <label class="check"><input type="checkbox" id="flipYaw"><span>Flip turn direction (if the bag turns the wrong way)</span></label>
@@ -111,6 +111,7 @@
         <label class="check"><input type="checkbox" id="dbg_bag"><span>Bag drawn</span></label>
         <label class="check"><input type="checkbox" id="dbg_smooth"><span>Smoothing of the tracking</span></label>
         <label class="check"><input type="checkbox" id="dbg_physics"><span>Swing</span></label>
+        <label class="check"><input type="checkbox" id="dbg_bend"><span>Handles bend around the shoulder</span></label>
         <label class="check"><input type="checkbox" id="dbg_hide"><span>Body hides the bag where it is behind you</span></label>
       </div>
     </details>
@@ -121,6 +122,6 @@
     <p class="note">Bags are the five Cosmo bags built so far. Adding a bag from its web link is not built yet.</p>
   </aside>
 </main>
-<script type="module" src="app.js?v=fbc31ba69a"></script>
+<script type="module" src="app.js?v=8a3d1bf786"></script>
 </body>
 </html>
