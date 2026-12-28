@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bagwati: try the bag on, live</title>
+<meta name="description" content="Stand in front of your camera and see a bag on your body, from every side.">
+<style>
+  :root { --bg:#fff; --panel:#f6f3f7; --text:#241c29; --muted:#6c6073; --accent:#c9a24b; }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  html, body { margin:0; }
+  body { font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); }
+  header { padding:12px 16px; display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; }
+  header h1 { margin:0; font-size:20px; letter-spacing:.5px; }
+  header span, header a { color:var(--muted); font-size:13px; }
+  main { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:16px; padding:0 16px 24px; align-items:start; }
+  @media (max-width:860px) { main { grid-template-columns:minmax(0,1fr); padding:0 10px 24px; } }
+  main > *, aside > * { min-width:0; } html, body { overflow-x:hidden; max-width:100%; }
+  .stage canvas { max-width:100%; }
+  .stage { position:relative; background:#111; border-radius:12px; overflow:hidden; aspect-ratio:4/3; max-height:80vh; margin:0 auto; width:100%; }
+  .stage video { display:none; }
+  .stage canvas { width:100%; height:100%; display:block; object-fit:contain; }
+  .hint { position:absolute; left:50%; top:12px; transform:translateX(-50%); background:rgba(0,0,0,.65); color:#fff; padding:8px 14px; border-radius:999px; font-size:15px; max-width:92%; text-align:center; }
+  .hint.ok { background:rgba(40,120,70,.85); }
+  .count { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:120px; font-weight:700; color:#fff; text-shadow:0 4px 24px rgba(0,0,0,.6); pointer-events:none; }
+  .rec { position:absolute; right:12px; top:12px; background:#c62828; color:#fff; padding:6px 12px; border-radius:999px; font-size:14px; font-weight:600; }
+  .start { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; text-align:center; padding:20px; color:#fff; }
+  .start p { color:#ddd; max-width:440px; margin:0; font-size:15px; }
+  button { background:var(--accent); color:#1b1510; border:0; padding:12px 18px; border-radius:8px; font-weight:600; font-size:15px; cursor:pointer; min-height:44px; }
+  button.secondary { background:#e6dfe9; color:var(--text); }
+  button:disabled { opacity:.5; cursor:default; }
+  aside { background:var(--panel); border-radius:12px; padding:14px; display:flex; flex-direction:column; gap:12px; }
+  label { font-size:13px; color:var(--muted); display:flex; flex-direction:column; gap:6px; }
+  label b { color:var(--text); }
+  label.check { flex-direction:row; align-items:center; gap:8px; min-height:32px; }
+  select { background:#fff; color:var(--text); border:1px solid #d8cfdd; border-radius:6px; padding:9px; font-size:15px; }
+  input[type=range] { width:100%; }
+  .bags { display:flex; flex-wrap:wrap; gap:8px; }
+  .bags button { background:#fff; border:2px solid #d8cfdd; padding:8px 10px; display:flex; align-items:center; gap:8px; font-size:14px; }
+  .bags button[aria-pressed=true] { border-color:var(--accent); }
+  .bags i { width:16px; height:16px; border-radius:50%; display:inline-block; }
+  .row { display:flex; gap:8px; } .row > * { flex:1; }
+  details { font-size:13px; color:var(--muted); }
+  details summary { cursor:pointer; font-weight:600; color:var(--text); min-height:32px; }
+  pre#debug { margin:8px 0 0; font:12px/1.5 ui-monospace,Consolas,monospace; color:var(--text); white-space:pre-wrap; background:#fff; border-radius:8px; padding:8px; }
+  .recbox video { width:100%; border-radius:8px; margin-top:8px; background:#000; }
+  .recbox a { display:inline-block; margin-top:6px; font-size:14px; }
+  .note { font-size:12px; color:var(--muted); margin:0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Bagwati</h1><span>Try the bag on, live</span>
+  <a href="../cosmo/">See the bags in 3D</a>
+</header>
+<main>
+  <div class="stage" id="stage">
+    <video id="video" playsinline muted></video>
+    <canvas id="canvas" width="1280" height="960"></canvas>
+    <div class="hint" id="hint" hidden></div>
+    <div class="count" id="count" hidden></div>
+    <div class="rec" id="recBadge" hidden>● REC</div>
+    <div class="start" id="start">
+      <button id="startBtn">Start camera</button>
+      <p>Allow the camera, then stand back so it sees you from your head to your knees. Turn slowly to see the bag from every side.</p>
+      <p id="loadMsg"></p>
+    </div>
+  </div>
+
+  <aside>
+    <div>
+      <div class="note" style="margin-bottom:6px">Bag</div>
+      <div class="bags" id="bags"></div>
+      <p class="note" id="bagInfo" style="margin-top:8px"></p>
+    </div>
+    <label>Size to use
+      <select id="size">
+        <option value="A">Shop size chart: 36 x 42 x 12 cm, strap drop 25 cm</option>
+        <option value="B">Shop text: 31 x 36 x 12 cm, strap drop 28 cm</option>
+      </select>
+    </label>
+    <label>Wear it on
+      <select id="side"><option value="right">My right shoulder</option><option value="left">My left shoulder</option></select>
+    </label>
+    <div class="recbox">
+      <button id="recBtn" disabled>Record 10 s (starts in 5 s)</button>
+      <div id="recOut" hidden><video id="recVideo" controls playsinline></video><a id="recLink" download="bagwati-tryon.webm">Download the video</a></div>
+    </div>
+    <details>
+      <summary>Fit and options</summary>
+      <div style="display:flex;flex-direction:column;gap:12px;margin-top:10px">
+        <label><span>Your shoulder width: <b id="shoulderVal">36</b> cm</span><input type="range" id="shoulderCm" min="30" max="46" step="1" value="36"></label>
+        <label><span>How far the bag turns to the side: <b id="angleVal">65</b>°</span><input type="range" id="angle" min="0" max="90" step="1" value="65"></label>
+        <label><span>Move in / out: <b id="nudgeVal">0</b> cm</span><input type="range" id="nudge" min="-10" max="10" step="0.5" value="0"></label>
+        <label><span>Swing: <b id="swingVal">100</b>%</span><input type="range" id="swing" min="0" max="150" step="10" value="100"></label>
+        <label>Picture quality<select id="quality"><option value="auto">Auto</option><option value="low">Low (fast)</option><option value="medium">Medium</option></select></label>
+        <label class="check"><input type="checkbox" id="armOn" checked><span>Draw my arm in front of the bag</span></label>
+        <label class="check"><input type="checkbox" id="flipYaw"><span>Flip turn direction (if the bag turns the wrong way)</span></label>
+        <button class="secondary" id="landmarksBtn">Show tracking</button>
+      </div>
+    </details>
+    <details>
+      <summary>Measured values</summary>
+      <pre id="debug">Camera off.</pre>
+    </details>
+    <p class="note">Bags are the five Cosmo bags built so far. Adding a bag from its web link is not built yet.</p>
+  </aside>
+</main>
+<script type="module" src="app.js?v=2233114985"></script>
+</body>
+</html>
